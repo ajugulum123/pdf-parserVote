@@ -60,6 +60,7 @@ line-length = 100
 src = [
     "packages/core/src",
     "packages/recordstore-sql/src",
+    "packages/ocr-tesseract/src",
     "packages/storage-gcp/src",
     "packages/ingest-gmail/src",
     "packages/llm-anthropic/src",
@@ -84,7 +85,7 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 # src-layout package roots plus the flat `scripts/` dir are package bases, so each
 # source file maps to a single, unambiguous module name under --explicit-package-bases.
-mypy_path = "packages/core/src:packages/recordstore-sql/src:packages/storage-gcp/src:packages/ingest-gmail/src:packages/llm-anthropic/src:packages/llm-gemini/src:scripts"
+mypy_path = "packages/core/src:packages/recordstore-sql/src:packages/ocr-tesseract/src:packages/storage-gcp/src:packages/ingest-gmail/src:packages/llm-anthropic/src:packages/llm-gemini/src:scripts"
 explicit_package_bases = true
 
 # --------------------------------------------------------------------------- #

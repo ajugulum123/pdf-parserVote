@@ -16,6 +16,7 @@ members = [
     "pdf-extract-ingest-gmail",
     "pdf-extract-llm-anthropic",
     "pdf-extract-llm-gemini",
+    "pdf-extract-ocr-tesseract",
     "pdf-extract-recordstore-sql",
     "pdf-extract-reviewqueue-memory",
     "pdf-extract-storage-gcp",
@@ -1375,6 +1376,26 @@ testing = [
 [package.metadata]
 requires-dist = [
     { name = "google-genai", specifier = "==3.4.0" },
+    { name = "pdf-extract-core", editable = "packages/core" },
+    { name = "pdf-extract-core", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/core" },
+]
+provides-extras = ["testing"]
+
+[[package]]
+name = "pdf-extract-ocr-tesseract"
+version = "0.0.0"
+source = { editable = "packages/ocr-tesseract" }
+dependencies = [
+    { name = "pdf-extract-core" },
+]
+
+[package.optional-dependencies]
+testing = [
+    { name = "pdf-extract-core", extra = ["testing"] },
+]
+
+[package.metadata]
+requires-dist = [
     { name = "pdf-extract-core", editable = "packages/core" },
     { name = "pdf-extract-core", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/core" },
 ]
