@@ -1,6 +1,114 @@
 """Core PDF-extraction library.
 
-Phase 0 skeleton: the data model, adapter interfaces and pipeline land in later phases.
+Public surface: the domain types (:mod:`pdf_extract_core.models`), the five adapter
+interfaces (:mod:`pdf_extract_core.adapters`), the stubbed :func:`pipeline.run`, and the
+version/cost helpers. Everything provider-specific sits behind the adapter Protocols;
+the core imports no vendor SDK.
 """
 
+from pdf_extract_core.adapters import (
+    BlobStore,
+    ExtractResult,
+    JudgeCandidate,
+    JudgeOutput,
+    LlmProvider,
+    OcrEngine,
+    RecordStore,
+    ReviewItem,
+    ReviewQueue,
+    TokenUsage,
+)
+from pdf_extract_core.env import load_model_config
+from pdf_extract_core.models import (
+    AuditRecord,
+    BoundingBox,
+    CallKind,
+    CallUsage,
+    ComponentVersion,
+    CoordSpace,
+    DecisionPath,
+    Document,
+    FieldDecision,
+    FieldSchema,
+    FieldSpec,
+    FieldType,
+    GateDecision,
+    GroundingResult,
+    GroundingStatus,
+    InputMode,
+    JudgeResult,
+    ModelConfig,
+    ModelRole,
+    ModelSpec,
+    ModelVersion,
+    Normalization,
+    OcrResult,
+    OcrWord,
+    Page,
+    ReviewDecision,
+    TriageBand,
+    TriageResult,
+    VersionInfo,
+    Vote,
+    VoteSource,
+    document_id,
+)
+from pdf_extract_core.pipeline import PipelineDeps, run
+from pdf_extract_core.pricing import PriceBook, PriceEntry, compute_cost
+from pdf_extract_core.versions import capture_versions, python_version
+
 __version__ = "0.0.0"
+
+__all__ = [
+    "AuditRecord",
+    "BlobStore",
+    "BoundingBox",
+    "CallKind",
+    "CallUsage",
+    "ComponentVersion",
+    "CoordSpace",
+    "DecisionPath",
+    "Document",
+    "ExtractResult",
+    "FieldDecision",
+    "FieldSchema",
+    "FieldSpec",
+    "FieldType",
+    "GateDecision",
+    "GroundingResult",
+    "GroundingStatus",
+    "InputMode",
+    "JudgeCandidate",
+    "JudgeOutput",
+    "JudgeResult",
+    "LlmProvider",
+    "ModelConfig",
+    "ModelRole",
+    "ModelSpec",
+    "ModelVersion",
+    "Normalization",
+    "OcrEngine",
+    "OcrResult",
+    "OcrWord",
+    "Page",
+    "PipelineDeps",
+    "PriceBook",
+    "PriceEntry",
+    "RecordStore",
+    "ReviewDecision",
+    "ReviewItem",
+    "ReviewQueue",
+    "TokenUsage",
+    "TriageBand",
+    "TriageResult",
+    "VersionInfo",
+    "Vote",
+    "VoteSource",
+    "__version__",
+    "capture_versions",
+    "compute_cost",
+    "document_id",
+    "load_model_config",
+    "python_version",
+    "run",
+]
