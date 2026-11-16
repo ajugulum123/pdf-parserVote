@@ -1,8 +1,9 @@
 # pdf-extract-core
 
-The core PDF-extraction library: the data model, the five adapter interfaces, and a
-stubbed pipeline that wires them together and emits a per-document audit trail. The core
-imports **no vendor SDK** — everything provider-specific sits behind an interface.
+The core PDF-extraction library: the data model, the five adapter interfaces, deterministic
+page triage, and a pipeline that wires them together and emits a per-document audit trail.
+The core imports **no vendor SDK** — everything provider-specific sits behind an interface.
+Its one third-party PDF dependency is PyMuPDF (pinned), used only for page triage.
 
 ## What's here (Phase 1)
 
@@ -48,9 +49,28 @@ structurally without importing a base class. All I/O methods are `async`.
 - `env.load_model_config(env)` — builds a `ModelConfig` from the documented environment
   variable names (see the repo-root `.env.example`); reads provider/model names, never
   secrets.
-- `pipeline.run(document, schema, deps)` — the **stubbed** orchestration. It wires the
-  adapters and produces a complete `AuditRecord`; the real triage, voting-table and
-  judge/human logic replace the placeholder branches in Phases 2-4.
+- `pipeline.run(document, schema, deps)` — orchestration. It wires the adapters and
+  produces a complete `AuditRecord`. Page triage is real (Phase 2); the voting-table and
+  judge/human logic are still placeholder branches replaced in Phases 3-4.
+
+### Page triage (`pdf_extract_core.triage`, Phase 2)
+Labels each **page** `clean` / `messy` / `uncertain` with deterministic checks so OCR runs
+only when needed. Tier 1 runs on every page with no model calls (characters and text
+density, dictionary-word share, replacement/odd-Unicode/broken-ligature rates,
+image-to-text area ratio, font ToUnicode decodability); Tier 2 adds an OCR pass and a
+text-layer/OCR agreement check **only** for pages Tier 1 leaves unsettled. Signals combine
+into one logistic-weighted score (`sigmoid(bias + Σ wᵢ·xᵢ)`, so a trained logistic
+regression can replace the hand-set `TriageConfig` with no code change) and three
+messy-biased bands.
+
+- `triage_text(text)` — Tier-1 text-only; used by the pipeline for already-extracted pages.
+- `triage_features(features)` / `triage_page(features, ocr=…)` — Tier 1 over
+  `PdfPageFeatures`, with `triage_page` escalating to an OCR-backed Tier 2 when unsettled.
+- `extract_features(pdf_bytes)` — the single PyMuPDF boundary (records the pinned PyMuPDF
+  version in `VersionInfo`); the rest of triage is library-agnostic.
+- CLI: `triage <pdf>` prints per-page bands and signals (`--json`, `--no-ocr`, `--dpi`). It
+  uses the Tesseract OCR adapter when installed, imported lazily so the core never depends
+  on it.
 
 ### Testing utilities (`pdf_extract_core.testing`)
 Shipped so adapter packages reuse them (install the `testing` extra for pytest):
@@ -70,7 +90,9 @@ Shipped so adapter packages reuse them (install the `testing` extra for pytest):
   ```
 
 ## Requirements
-Python 3.11+, `pydantic>=2.6`. No vendor SDKs.
+Python 3.11+, `pydantic>=2.6`, `pymupdf` (pinned, for triage). No vendor SDKs. The `triage`
+CLI uses the separate `pdf-extract-ocr-tesseract` adapter for Tier 2 OCR when it is
+installed.
 
 ## Run the checks
 From the repo root: `uv sync --all-packages` then `uv run pytest`, `uv run ruff check .`,

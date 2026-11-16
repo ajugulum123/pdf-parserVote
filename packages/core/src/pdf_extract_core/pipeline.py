@@ -43,6 +43,7 @@ from pdf_extract_core.models.document import Document, Page, TriageBand
 from pdf_extract_core.models.schema import FieldSchema, FieldSpec, Normalization
 from pdf_extract_core.models.vote import Vote, VoteSource
 from pdf_extract_core.pricing import PriceBook, compute_cost
+from pdf_extract_core.triage.engine import triage_text
 from pdf_extract_core.versions import capture_versions
 
 _T = TypeVar("_T")
@@ -176,15 +177,25 @@ async def _ensure_ocr(
     gates: list[GateDecision],
     usages: list[CallUsage],
 ) -> list[Page]:
-    """Record a triage gate per page and OCR any non-clean page lacking OCR text."""
+    """Record a triage gate per page and OCR any non-clean page lacking OCR text.
+
+    A page that already carries a :class:`TriageResult` (e.g. computed upstream from the
+    source PDF, where structural signals are available) is respected as-is. A page that
+    arrives without one is triaged here from its text layer and the result is attached so
+    the band, score, signals and reason persist on the stored document.
+    """
     pages = list(document.pages)
     for index, page in enumerate(pages):
-        band = page.triage.band if page.triage else TriageBand.MESSY
+        triage = page.triage or triage_text(page.text_layer)
+        if page.triage is None:
+            page = page.model_copy(update={"triage": triage})
+            pages[index] = page
+        band = triage.band
         gates.append(
             GateDecision(
                 gate="triage",
                 outcome=band.value,
-                reason="stub: Phase 2 computes real triage",
+                reason=triage.reason or f"band={band.value}",
                 page_number=page.page_number,
                 timestamp=_now(),
             )
