@@ -9,6 +9,7 @@ resolution-markers = [
 [manifest]
 members = [
     "pdf-extract",
+    "pdf-extract-blobstore-local",
     "pdf-extract-core",
     "pdf-extract-ingest-gmail",
     "pdf-extract-storage-gcp",
@@ -660,6 +661,28 @@ dev = [
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "ruff", specifier = ">=0.14" },
 ]
+
+[[package]]
+name = "pdf-extract-blobstore-local"
+version = "0.0.0"
+source = { editable = "packages/blobstore-local" }
+dependencies = [
+    { name = "pdf-extract-core" },
+]
+
+[package.optional-dependencies]
+testing = [
+    { name = "pdf-extract-core", extra = ["testing"] },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pdf-extract-core", editable = "packages/core" },
+    { name = "pdf-extract-core", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/core" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.0" },
+]
+provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-core"
