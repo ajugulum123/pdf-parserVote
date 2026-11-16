@@ -28,8 +28,26 @@ dev = [
 target_ratio = 2.0
 base_branch = "main"
 refactor_tag = "[refactor]"
-# scripts/** and evals/** are production code; only docs/config/lockfiles/
-# migrations/IaC are exempt (handled by the checker's default globs).
+# scripts/** and evals/** are production code. The exempt set mirrors the checker's
+# defaults (docs/config/lockfiles/migrations/IaC) plus env templates such as
+# `.env.example`, which document variable names and carry no production logic.
+exempt_globs = [
+    "*.md",
+    "*.toml",
+    "*.yaml",
+    "*.yml",
+    "*.cfg",
+    "*.ini",
+    "*.json",
+    "*.lock",
+    "*.tf",
+    ".python-version",
+    ".gitignore",
+    "*/migrations/*",
+    "migrations/*",
+    ".env.example",
+    "*.example",
+]
 # The checker's own module is named like a test file but is production code:
 force_prod_globs = ["scripts/test_ratio.py"]
 
