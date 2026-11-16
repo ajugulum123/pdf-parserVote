@@ -1,0 +1,80 @@
+[project]
+name = "pdf-extract"
+version = "0.0.0"
+description = "PDF information-extraction pipeline (monorepo workspace root)."
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.14",
+    "mypy>=1.19",
+    "pytest>=8.4",
+    "pytest-cov>=5.0",
+    "diff-cover>=9.0",
+]
+
+# --------------------------------------------------------------------------- #
+# Test-ratio checker configuration (scripts/test_ratio.py)
+# Config-driven so the checker stays portable; project-specific values live here.
+# --------------------------------------------------------------------------- #
+[tool.test_ratio]
+target_ratio = 2.0
+base_branch = "main"
+refactor_tag = "[refactor]"
+# scripts/** and evals/** are production code; only docs/config/lockfiles/
+# migrations/IaC are exempt (handled by the checker's default globs).
+# The checker's own module is named like a test file but is production code:
+force_prod_globs = ["scripts/test_ratio.py"]
+
+# --------------------------------------------------------------------------- #
+# Lint / format
+# --------------------------------------------------------------------------- #
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = [
+    "packages/core/src",
+    "packages/storage-gcp/src",
+    "packages/ingest-gmail/src",
+    "scripts",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may touch private helpers and use intentionally simple constructs.
+"scripts/tests/*" = ["SIM"]
+
+# --------------------------------------------------------------------------- #
+# Type checking
+# --------------------------------------------------------------------------- #
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+# src-layout package roots plus the flat `scripts/` dir are package bases, so each
+# source file maps to a single, unambiguous module name under --explicit-package-bases.
+mypy_path = "packages/core/src:packages/storage-gcp/src:packages/ingest-gmail/src:scripts"
+explicit_package_bases = true
+
+# --------------------------------------------------------------------------- #
+# Tests
+# --------------------------------------------------------------------------- #
+[tool.pytest.ini_options]
+testpaths = ["packages", "scripts/tests"]
+pythonpath = ["scripts"]
+addopts = "-q"
+
+[tool.coverage.run]
+branch = true
+source = ["packages", "scripts"]
+omit = ["*/tests/*"]

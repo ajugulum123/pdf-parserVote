@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# Tooling caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Coverage
+.coverage
+coverage.xml
+htmlcov/
+
+# Stop-hook retry counter (kept under .git/, listed here for clarity)
+.git/.pdf_extract_stop_hook_retries
+
+# Local env / secrets (never commit)
+.env
+.env.*
