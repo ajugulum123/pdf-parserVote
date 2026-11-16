@@ -59,6 +59,7 @@ target-version = "py311"
 line-length = 100
 src = [
     "packages/core/src",
+    "packages/recordstore-sql/src",
     "packages/storage-gcp/src",
     "packages/ingest-gmail/src",
     "scripts",
@@ -81,7 +82,7 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 # src-layout package roots plus the flat `scripts/` dir are package bases, so each
 # source file maps to a single, unambiguous module name under --explicit-package-bases.
-mypy_path = "packages/core/src:packages/storage-gcp/src:packages/ingest-gmail/src:scripts"
+mypy_path = "packages/core/src:packages/recordstore-sql/src:packages/storage-gcp/src:packages/ingest-gmail/src:scripts"
 explicit_package_bases = true
 
 # --------------------------------------------------------------------------- #
