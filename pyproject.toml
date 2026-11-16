@@ -88,6 +88,12 @@ warn_redundant_casts = true
 mypy_path = "packages/core/src:packages/recordstore-sql/src:packages/ocr-tesseract/src:packages/storage-gcp/src:packages/ingest-gmail/src:packages/llm-anthropic/src:packages/llm-gemini/src:scripts"
 explicit_package_bases = true
 
+# PyMuPDF (fitz) ships no type stubs; it is isolated behind
+# pdf_extract_core.triage.pdfdoc, the core's only importer of it.
+[[tool.mypy.overrides]]
+module = ["fitz", "fitz.*"]
+ignore_missing_imports = true
+
 # --------------------------------------------------------------------------- #
 # Tests
 # --------------------------------------------------------------------------- #

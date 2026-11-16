@@ -24,18 +24,19 @@ from pdf_extract_core.triage.scoring import TriageConfig
 
 
 def _load_tesseract() -> OcrEngine | None:
-    """Return a Tesseract OCR engine if the adapter and binary are available, else None."""
+    """Return a Tesseract OCR engine if the adapter and binary are available, else None.
+
+    The adapter (``pdf-extract-ocr-tesseract``) lives in its own package and is imported
+    lazily here, so the core never depends on it. It exposes ``tesseract_available()`` to
+    probe for the binary without raising.
+    """
     try:
-        from pdf_extract_ocr_tesseract import TesseractOcrEngine
+        from pdf_extract_ocr_tesseract import TesseractOcrEngine, tesseract_available
     except ImportError:
         return None
-    try:
-        engine_instance = TesseractOcrEngine()
-        engine_instance.engine_version()  # probes the binary; raises if absent
-    except Exception:
-        # Any adapter or binary failure simply means OCR is unavailable here.
+    if not tesseract_available():
         return None
-    return engine_instance
+    return TesseractOcrEngine()
 
 
 async def _triage_pages(

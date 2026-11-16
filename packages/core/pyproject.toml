@@ -5,6 +5,10 @@ description = "Core PDF-extraction library: triage, voting, grounding, judge, au
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.6",
+    # PyMuPDF is the pinned PDF library used by page triage (Phase 2). Its version is
+    # recorded in every audit record's VersionInfo for determinism. It is the only
+    # third-party PDF/vendor library the core imports.
+    "pymupdf>=1.24,<1.27",
 ]
 
 [project.optional-dependencies]
@@ -13,6 +17,10 @@ dependencies = [
 testing = [
     "pytest>=8.0",
 ]
+
+[project.scripts]
+# `triage <pdf>` — print per-page bands and signals (Phase 2).
+triage = "pdf_extract_core.triage.cli:main"
 
 [build-system]
 requires = ["hatchling"]
