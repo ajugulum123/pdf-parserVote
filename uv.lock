@@ -12,6 +12,7 @@ members = [
     "pdf-extract-blobstore-local",
     "pdf-extract-core",
     "pdf-extract-ingest-gmail",
+    "pdf-extract-reviewqueue-memory",
     "pdf-extract-storage-gcp",
 ]
 
@@ -708,6 +709,28 @@ provides-extras = ["testing"]
 name = "pdf-extract-ingest-gmail"
 version = "0.0.0"
 source = { editable = "packages/ingest-gmail" }
+
+[[package]]
+name = "pdf-extract-reviewqueue-memory"
+version = "0.0.0"
+source = { editable = "packages/reviewqueue-memory" }
+dependencies = [
+    { name = "pdf-extract-core" },
+]
+
+[package.optional-dependencies]
+testing = [
+    { name = "pdf-extract-core", extra = ["testing"] },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pdf-extract-core", editable = "packages/core" },
+    { name = "pdf-extract-core", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/core" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.0" },
+]
+provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-storage-gcp"
