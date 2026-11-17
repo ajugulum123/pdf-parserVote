@@ -20,7 +20,7 @@ _INVOICE_NUMBER = re.compile(
 )
 _AMOUNT = re.compile(r"[$€£]\s?\d[\d,]*(?:\.\d{1,2})?|\d[\d,]*\.\d{2}")
 _TOTAL_LINE = re.compile(
-    r"(?:grand\s+total|total\s+due|balance\s+due|total)\s*[:\-]?\s*(" + _AMOUNT.pattern + r")",
+    r"\b(?:grand\s+total|total\s+due|balance\s+due|total)\b\s*[:\-]?\s*(" + _AMOUNT.pattern + r")",
     re.IGNORECASE,
 )
 _DATE = re.compile(

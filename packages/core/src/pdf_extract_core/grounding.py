@@ -144,16 +144,22 @@ def _ratio(a: str, b: str) -> float:
 def _match_words(words: list[OcrWord], predicate: _Predicate) -> tuple[BoundingBox, str] | None:
     """Find the shortest contiguous run of OCR words whose text satisfies ``predicate``.
 
-    Returns the run's union bounding box and its joined text, or ``None``.
+    The shortest run is preferred so a single matching word is not widened to its
+    neighbours. Returns the run's union bounding box and its joined text, or ``None``.
     """
+    best: tuple[int, int] | None = None  # (start, end) of the shortest matching run
     for start in range(len(words)):
         parts: list[str] = []
         for end in range(start, len(words)):
             parts.append(words[end].text)
-            joined = " ".join(parts).casefold()
-            if predicate(joined):
-                return _union_bbox(words[start : end + 1]), " ".join(parts)
-    return None
+            if predicate(" ".join(parts).casefold()):
+                if best is None or (end - start) < (best[1] - best[0]):
+                    best = (start, end)
+                break  # shortest run for this start; extending only lengthens it
+    if best is None:
+        return None
+    run = words[best[0] : best[1] + 1]
+    return _union_bbox(run), " ".join(w.text for w in run)
 
 
 def _union_bbox(words: list[OcrWord]) -> BoundingBox:
