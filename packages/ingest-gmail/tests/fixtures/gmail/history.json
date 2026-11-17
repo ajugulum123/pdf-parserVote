@@ -1,0 +1,25 @@
+{
+  "historyId": "900100",
+  "history": [
+    {
+      "id": "900090",
+      "messagesAdded": [
+        {
+          "message": {
+            "id": "gm-accept"
+          }
+        }
+      ]
+    },
+    {
+      "id": "900095",
+      "messagesAdded": [
+        {
+          "message": {
+            "id": "gm-zip"
+          }
+        }
+      ]
+    }
+  ]
+}
