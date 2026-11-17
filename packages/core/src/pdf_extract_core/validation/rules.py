@@ -17,6 +17,7 @@ compares canonical forms (``"$1,250.00"`` → ``"1250"``, ``"15 Jan 2026"`` → 
 """
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
@@ -32,7 +33,7 @@ _NUMBER_SPEC = FieldSpec(name="_n", type=FieldType.NUMBER, normalization=Normali
 _DATE_SPEC = FieldSpec(name="_d", type=FieldType.DATE, normalization=Normalization.ISO_DATE)
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
-Values = dict[str, str | None]
+Values = Mapping[str, str | None]
 
 
 class RuleScope(StrEnum):

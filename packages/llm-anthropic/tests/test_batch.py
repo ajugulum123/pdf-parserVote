@@ -1,7 +1,7 @@
 """Batch extraction: request shape (cacheable, tool-free), submit, and result parsing."""
 
 import asyncio
-from typing import cast
+from typing import Any, cast
 
 from anthropic import AsyncAnthropic
 from anthropic_doubles import FakeAnthropicBatch, make_individual_response
@@ -27,8 +27,10 @@ def test_extract_request_carries_the_cacheable_tool_free_body() -> None:
     assert params["model"] == "claude-sonnet-5-5"
     assert "tools" not in params
     # The stable instructions+schema block carries the cache breakpoint.
-    assert params["system"][0]["cache_control"] == {"type": "ephemeral"}
-    user_msg, assistant_msg = params["messages"]
+    system = cast(list[dict[str, Any]], params["system"])
+    assert system[0]["cache_control"] == {"type": "ephemeral"}
+    messages = cast(list[dict[str, Any]], params["messages"])
+    user_msg, assistant_msg = messages
     assert "<document>" in user_msg["content"]
     assert assistant_msg == {"role": "assistant", "content": "{"}
 

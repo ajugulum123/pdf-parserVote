@@ -16,6 +16,7 @@ from pdf_extract_core.audit import decision_for_field, gate_decisions_for
 from pdf_extract_core.cost.estimate import CostModel, reconcile
 from pdf_extract_core.cost.prices import load_price_book
 from pdf_extract_core.models.audit import AuditRecord, ComponentVersion
+from pdf_extract_core.models.config import ModelConfig, ModelSpec
 from pdf_extract_core.models.decision import DecisionPath, ReviewDecision
 from pdf_extract_core.models.document import Document, Page, TriageBand, TriageResult, document_id
 from pdf_extract_core.models.schema import FieldSchema, FieldSpec, FieldType, Normalization
@@ -159,9 +160,7 @@ def _run() -> AuditRecord:
     return asyncio.run(go())
 
 
-def _models() -> object:
-    from pdf_extract_core.models.config import ModelConfig, ModelSpec
-
+def _models() -> ModelConfig:
     return ModelConfig(
         llm_a=ModelSpec(
             provider="anthropic",

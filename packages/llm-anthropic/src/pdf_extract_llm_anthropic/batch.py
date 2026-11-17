@@ -114,9 +114,7 @@ class AnthropicBatchSubmitter:
         batch = await self._client.messages.batches.retrieve(batch_id)
         return batch.processing_status
 
-    async def results(
-        self, batch_id: str, schemas: Mapping[str, FieldSchema]
-    ) -> BatchResults:
+    async def results(self, batch_id: str, schemas: Mapping[str, FieldSchema]) -> BatchResults:
         """Fetch and parse a finished batch's results, keyed by ``custom_id``.
 
         ``schemas`` maps each request's ``custom_id`` to the schema it was extracted
