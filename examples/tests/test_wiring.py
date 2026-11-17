@@ -12,7 +12,6 @@ from pdf_extract_core import (
     document_id,
 )
 from pdf_extract_core.testing.samples import SAMPLE_IMAGE_BYTES
-
 from pdf_extract_examples._wiring import make_deps, seed_page_images, single_page_document
 
 
