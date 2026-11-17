@@ -50,8 +50,8 @@ structurally without importing a base class. All I/O methods are `async`.
   variable names (see the repo-root `.env.example`); reads provider/model names, never
   secrets.
 - `pipeline.run(document, schema, deps)` — orchestration. It wires the adapters and
-  produces a complete `AuditRecord`. Page triage is real (Phase 2); the voting-table and
-  judge/human logic are still placeholder branches replaced in Phases 3-4.
+  produces a complete `AuditRecord`. Page triage (Phase 2) and the voting gate (Phase 3)
+  are real; the judge and human-review branches remain stubs replaced in Phase 4.
 
 ### Page triage (`pdf_extract_core.triage`, Phase 2)
 Labels each **page** `clean` / `messy` / `uncertain` with deterministic checks so OCR runs
@@ -71,6 +71,34 @@ messy-biased bands.
 - CLI: `triage <pdf>` prints per-page bands and signals (`--json`, `--no-ocr`, `--dpi`). It
   uses the Tesseract OCR adapter when installed, imported lazily so the core never depends
   on it.
+
+### Voting gate (Phase 3)
+Each field gets three independent votes — a deterministic parser and two LLMs — that are
+normalized, grounded against the page, and resolved by a pure decision table.
+
+- **`normalize(value, spec, config)`** (`pdf_extract_core.normalize`) — canonicalizes a
+  value for comparison per its `Normalization` rule: ISO dates, numbers/currency stripped
+  of symbols and separators to a canonical numeric string, trimmed + case-folded text with
+  a configurable synonym map. Total (never raises; falls back to trimmed text).
+- **`ground(raw, normalized, page, spec, …)`** (`pdf_extract_core.grounding`) — confirms a
+  value appears on the page: exact raw match → normalized-token match (so `$1,250.00` on
+  the page grounds the normalized `1250`) → tight, configurable fuzzy match for OCR noise.
+  Returns the page, snippet, match score and (for OCR matches) a union bounding box.
+- **`pdf_extract_core.parsers`** — the deterministic-parser framework: a `FieldParser`
+  Protocol, a `ParserRegistry` keyed by `doc_type`, `validate_value`, and the shipped
+  example `InvoiceParser`. A parser **abstains** (omits a field) rather than voting "no".
+- **`decide_field(...)`** (`pdf_extract_core.voting.table`) — the pure decision table:
+  parser+LLM agreement accepts (logging any second-voter miss); both LLMs outvoting the
+  parser, or three-way disagreement, escalates; a parser-abstained field accepts on
+  grounded two-LLM agreement. **Critical** fields need parser+LLM or grounded both-LLM
+  agreement (never LLM votes alone without grounding); **low-stakes** fields also accept
+  two-LLM agreement and a single grounded value.
+- **`VotingPolicy`** (`pdf_extract_core.voting.policy`) — the tunable levers: synonym map,
+  grounding fuzzy threshold, and `skip_second_voter_on_clean` (the cost lever — on a clean
+  page where the parser covers every field and agrees with LLM A, the second LLM call is
+  skipped).
+- **`pdf_extract_core.voting.metrics`** — `is_parser_outvoted` / `parser_outvoted_rate…`
+  track the "parser X, both LLMs Y" rate per document type (a bad-text-layer signal).
 
 ### Testing utilities (`pdf_extract_core.testing`)
 Shipped so adapter packages reuse them (install the `testing` extra for pytest):
