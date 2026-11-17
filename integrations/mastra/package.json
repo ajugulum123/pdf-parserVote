@@ -1,0 +1,25 @@
+{
+  "name": "@pdf-extract/mastra",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mastra workflow orchestrating the pdf-extract pipeline over the service API, with suspend/resume on human review.",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "e2e": "tsx scripts/e2e.ts"
+  },
+  "dependencies": {
+    "@mastra/core": "1.81.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.8",
+    "tsx": "4.20.3",
+    "typescript": "5.9.2",
+    "vitest": "3.2.4"
+  }
+}
