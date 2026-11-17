@@ -18,6 +18,7 @@ members = [
     "pdf-extract-ingest-gmail",
     "pdf-extract-llm-anthropic",
     "pdf-extract-llm-gemini",
+    "pdf-extract-llm-openai-compatible",
     "pdf-extract-ocr-tesseract",
     "pdf-extract-recordstore-sql",
     "pdf-extract-reviewqueue-memory",
@@ -1581,6 +1582,30 @@ requires-dist = [
     { name = "google-genai", specifier = "==3.4.0" },
     { name = "pdf-extract-core", editable = "packages/core" },
     { name = "pdf-extract-core", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/core" },
+]
+provides-extras = ["testing"]
+
+[[package]]
+name = "pdf-extract-llm-openai-compatible"
+version = "0.0.0"
+source = { editable = "packages/llm-openai-compatible" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pdf-extract-core" },
+]
+
+[package.optional-dependencies]
+testing = [
+    { name = "pdf-extract-core", extra = ["testing"] },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "pdf-extract-core", editable = "packages/core" },
+    { name = "pdf-extract-core", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/core" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.0" },
 ]
 provides-extras = ["testing"]
 
