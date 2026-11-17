@@ -1,0 +1,53 @@
+# Supabase project configuration for pdf-extract (Phase 9).
+#
+# Offline-validatable with `supabase init` / the Supabase CLI config loader. No secrets
+# live here — the service-role key, DB URL and SSO client secrets come from the platform
+# secret store (see deploy/SECURITY.md and deploy/RUNBOOK.md). `project_id` is set per
+# target (staging / client project) by the deploy runbook, not committed.
+
+project_id = "pdf-extract"
+
+[db]
+# Postgres 16 to match the pgvector image the storage-supabase tests run against.
+major_version = 16
+
+[db.pooler]
+enabled = true
+pool_mode = "transaction"
+
+[api]
+enabled = true
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[storage]
+enabled = true
+# Originals, page images and OCR JSON (PDF_EXTRACT_STORAGE_BUCKET); objects are
+# per-client-prefixed and bucket RLS enforces isolation server-side.
+file_size_limit = "50MiB"
+
+[auth]
+enabled = true
+# Reviewers and admins reach internal tools (the review UI) only through SSO; MFA is
+# required for those roles. Email/password signup is disabled — identities come from the
+# SSO provider so the client_id and app_role claims are authoritative.
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[auth.mfa]
+# MFA is available and enforced for reviewer/admin/operator roles at the app layer.
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.sso]
+# SAML SSO (OIDC also supported). The identity provider is registered per deployment via
+# the CLI/API with its metadata URL; the provider maps client_id and app_role into the
+# user's token claims that app.client_id() / app.current_app_role() read.
+enabled = true
+
+[edge_runtime]
+enabled = false

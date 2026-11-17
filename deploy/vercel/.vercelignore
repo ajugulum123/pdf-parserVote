@@ -1,0 +1,20 @@
+# Keep the deployed function bundle small: ship only the service and its runtime deps.
+# Everything below is build/test/dev material the Vercel Python function never imports.
+.venv/
+**/__pycache__/
+**/*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+**/tests/
+evals/
+integrations/
+deploy/
+scripts/
+.github/
+.git/
+*.md
+.env
+.env.*
+!.env.example
+uv.lock
