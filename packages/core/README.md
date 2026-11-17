@@ -3,7 +3,8 @@
 The core PDF-extraction library: the data model, the five adapter interfaces, deterministic
 page triage, and a pipeline that wires them together and emits a per-document audit trail.
 The core imports **no vendor SDK** — everything provider-specific sits behind an interface.
-Its one third-party PDF dependency is PyMuPDF (pinned), used only for page triage.
+Its one third-party PDF dependency is PyMuPDF (pinned), used for page triage and for cropping
+the page region shown to the judge.
 
 ## What's here (Phase 1)
 
@@ -50,8 +51,8 @@ structurally without importing a base class. All I/O methods are `async`.
   variable names (see the repo-root `.env.example`); reads provider/model names, never
   secrets.
 - `pipeline.run(document, schema, deps)` — orchestration. It wires the adapters and
-  produces a complete `AuditRecord`. Page triage (Phase 2) and the voting gate (Phase 3)
-  are real; the judge and human-review branches remain stubs replaced in Phase 4.
+  produces a complete `AuditRecord`. Page triage (Phase 2), the voting gate (Phase 3) and
+  the judge escalation + human-review fallback (Phase 4) are all real.
 
 ### Page triage (`pdf_extract_core.triage`, Phase 2)
 Labels each **page** `clean` / `messy` / `uncertain` with deterministic checks so OCR runs
@@ -100,6 +101,34 @@ normalized, grounded against the page, and resolved by a pure decision table.
 - **`pdf_extract_core.voting.metrics`** — `is_parser_outvoted` / `parser_outvoted_rate…`
   track the "parser X, both LLMs Y" rate per document type (a bad-text-layer signal).
 
+### Judge escalation and human fallback (Phase 4)
+A constrained judge resolves the fields the voting gate escalated; anything it cannot
+resolve stops at a human. No value is stored as final without passing a gate.
+
+- **`pdf_extract_core.judge`** — the judge pipeline.
+  - `select_crop_bbox` / `crop_page_image` — show the judge only the relevant region: the
+    union of the candidates' grounded `image_px` boxes, cut from the page PNG via PyMuPDF
+    (whole page when there is no box; falls back to the whole page on any decode failure).
+  - `build_candidates` — the candidate values **anonymized and shuffled** (opaque `cand-N`
+    ids assigned after a seedable shuffle, no source labels or vote counts), the grounding
+    aligned to each, and a pipeline-side `sources_by_value` map (never shown to the judge).
+  - `validate_judge_result` — strict validation: the pick must be one of the candidates
+    (**no new values**) and cite a snippet; anything else is malformed and counts as `none`.
+  - `adjudicate` — runs the judge (the one network call), validates, re-grounds the pick,
+    and returns a `JudgeOutcome`: accept the grounded pick, or route to a human with a
+    `ReviewReason` (`judge_none`, `judge_ungrounded`, or — by policy — `judge_resolved_critical`).
+  - `judge_source_wins` / `sample_judge_decisions` — audit hooks over stored `AuditRecord`s:
+    how often each original source produced the value the judge chose, and a seedable sample
+    of judge decisions for hand-checking.
+- **`JudgePolicy`** (nested in `VotingPolicy.judge`) — the tunable levers: `shuffle_seed`
+  (seedable for tests), `require_citation`, `review_judge_resolved_critical` (send a
+  critical field the judge resolved alone to a human anyway), and `crop_padding_px`.
+- **`pdf_extract_core.review`** — the human fallback. `build_review_item` packages only the
+  field, its candidates and the page crop for the reviewer (never the whole document); the
+  document stays pending until `ReviewQueue.await_decision` returns, and the reviewer's
+  decision and identity are recorded in the `AuditRecord`. `collect_corrections(audit)`
+  extracts every human-resolved field as typed `HumanCorrection` training/evaluation data.
+
 ### Testing utilities (`pdf_extract_core.testing`)
 Shipped so adapter packages reuse them (install the `testing` extra for pytest):
 
@@ -118,7 +147,7 @@ Shipped so adapter packages reuse them (install the `testing` extra for pytest):
   ```
 
 ## Requirements
-Python 3.11+, `pydantic>=2.6`, `pymupdf` (pinned, for triage). No vendor SDKs. The `triage`
+Python 3.11+, `pydantic>=2.6`, `pymupdf` (pinned, for triage and judge cropping). No vendor SDKs. The `triage`
 CLI uses the separate `pdf-extract-ocr-tesseract` adapter for Tier 2 OCR when it is
 installed.
 
