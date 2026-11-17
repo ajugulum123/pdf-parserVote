@@ -1,0 +1,36 @@
+[project]
+name = "pdf-extract-examples"
+version = "0.1.0"
+description = "Runnable examples for pdf-extract: invoice schema, contract schema, and a minimal Gmail-to-pipeline wiring."
+requires-python = ">=3.11"
+# LICENSE: TODO(license) — pending the captain's Apache-2.0 vs MIT choice (see repo README).
+dependencies = [
+    "pdf-extract-core",
+    "pydantic>=2.6",
+]
+
+[project.optional-dependencies]
+# Examples drive the pipeline with the shipped in-memory fakes (no API keys, no live calls),
+# so they only need the core's `testing` extra for tests.
+testing = [
+    "pdf-extract-core[testing]",
+]
+# The Gmail example wires the real intake hand-off; install it to run that example end to end.
+gmail = [
+    "pdf-extract-ingest-gmail",
+]
+
+[project.scripts]
+# `pdf-extract-quickstart` — the README quickstart as a console entrypoint.
+pdf-extract-quickstart = "pdf_extract_examples.quickstart:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pdf_extract_examples"]
+
+[tool.uv.sources]
+pdf-extract-core = { workspace = true }
+pdf-extract-ingest-gmail = { workspace = true }

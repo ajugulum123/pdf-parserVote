@@ -15,6 +15,7 @@ members = [
     "pdf-extract-core",
     "pdf-extract-embeddings-gemini",
     "pdf-extract-evals",
+    "pdf-extract-examples",
     "pdf-extract-ingest-gmail",
     "pdf-extract-llm-anthropic",
     "pdf-extract-llm-gemini",
@@ -1548,6 +1549,32 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.6" },
 ]
 provides-extras = ["testing", "real"]
+
+[[package]]
+name = "pdf-extract-examples"
+version = "0.1.0"
+source = { editable = "examples" }
+dependencies = [
+    { name = "pdf-extract-core" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+gmail = [
+    { name = "pdf-extract-ingest-gmail" },
+]
+testing = [
+    { name = "pdf-extract-core", extra = ["testing"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pdf-extract-core", editable = "packages/core" },
+    { name = "pdf-extract-core", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/core" },
+    { name = "pdf-extract-ingest-gmail", marker = "extra == 'gmail'", editable = "packages/ingest-gmail" },
+    { name = "pydantic", specifier = ">=2.6" },
+]
+provides-extras = ["testing", "gmail"]
 
 [[package]]
 name = "pdf-extract-ingest-gmail"
