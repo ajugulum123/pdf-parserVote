@@ -21,7 +21,7 @@ def test_all_exports_present() -> None:
 
 
 def test_version_exposed() -> None:
-    assert core.__version__ == "0.0.0"
+    assert core.__version__ == "0.1.0"
 
 
 def test_key_symbols_are_exported() -> None:

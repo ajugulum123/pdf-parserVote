@@ -1,6 +1,6 @@
 [project]
 name = "pdf-extract-blobstore-local"
-version = "0.0.0"
+version = "0.1.0"
 description = "Local-filesystem BlobStore adapter for pdf-extract (stores PDFs, page images, OCR JSON)."
 requires-python = ">=3.11"
 dependencies = [

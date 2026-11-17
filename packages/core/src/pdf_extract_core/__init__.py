@@ -130,7 +130,7 @@ from pdf_extract_core.voting import (
     parser_outvoted_rate_by_doc_type,
 )
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"
 
 __all__ = [
     "AuditRecord",

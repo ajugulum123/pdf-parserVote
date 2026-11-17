@@ -1,9 +1,11 @@
 [project]
 name = "pdf-extract"
-version = "0.0.0"
+version = "0.1.0"
 description = "PDF information-extraction pipeline (monorepo workspace root)."
 requires-python = ">=3.11"
 readme = "README.md"
+# LICENSE: TODO(license) — pending the captain's Apache-2.0 vs MIT choice. No LICENSE file or
+# license metadata is committed until then (see the README's License section).
 
 [tool.uv]
 package = false

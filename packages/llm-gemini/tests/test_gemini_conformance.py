@@ -34,4 +34,4 @@ class TestGeminiLlmProvider(LlmProviderConformance):
 def test_version_exposed() -> None:
     import pdf_extract_llm_gemini
 
-    assert pdf_extract_llm_gemini.__version__ == "0.0.0"
+    assert pdf_extract_llm_gemini.__version__ == "0.1.0"

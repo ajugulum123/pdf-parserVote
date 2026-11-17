@@ -29,7 +29,7 @@ from pdf_extract_storage_supabase.record import PostgresRecordStore
 from pdf_extract_storage_supabase.retrieval import RetrievalRouter, classify_question
 from pdf_extract_storage_supabase.storage import SupabaseBlobStore, blob_key
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"
 
 __all__ = [
     "ChunkInput",

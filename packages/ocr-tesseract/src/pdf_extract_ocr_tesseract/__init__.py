@@ -14,7 +14,7 @@ from pdf_extract_ocr_tesseract.engine import (
     tesseract_available,
 )
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"
 
 __all__ = [
     "ENGINE_NAME",

@@ -1,6 +1,6 @@
 [project]
 name = "pdf-extract-evals"
-version = "0.0.0"
+version = "0.1.0"
 description = "Evaluation and calibration harness: accuracy, escalation, cost and triage-threshold reports."
 requires-python = ">=3.11"
 dependencies = [

@@ -8,7 +8,7 @@ from pdf_extract_blobstore_local import ENV_BLOB_DIR, LocalBlobStore, blob_key
 def test_version_exposed() -> None:
     import pdf_extract_blobstore_local
 
-    assert pdf_extract_blobstore_local.__version__ == "0.0.0"
+    assert pdf_extract_blobstore_local.__version__ == "0.1.0"
 
 
 def test_root_from_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

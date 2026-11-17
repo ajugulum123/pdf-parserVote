@@ -32,7 +32,7 @@ def create_app() -> FastAPI:
     """Build a FastAPI app with a fresh in-process :class:`RunManager`."""
     app = FastAPI(
         title="pdf-extract service API",
-        version="0.0.0",
+        version="0.1.0",
         summary="Core pipeline runner with a human-review suspend/resume seam.",
     )
     manager = RunManager()

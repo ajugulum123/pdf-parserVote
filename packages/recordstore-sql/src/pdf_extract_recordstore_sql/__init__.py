@@ -8,7 +8,7 @@ trail by document, field and decision path. Postgres (Supabase) arrives in Phase
 from pdf_extract_recordstore_sql.memory_store import InMemoryRecordStore
 from pdf_extract_recordstore_sql.sqlite_store import ENV_SQLITE_PATH, SqliteRecordStore
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"
 
 __all__ = [
     "ENV_SQLITE_PATH",

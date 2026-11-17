@@ -1,6 +1,6 @@
 [project]
 name = "pdf-extract-recordstore-sql"
-version = "0.0.0"
+version = "0.1.0"
 description = "In-memory and SQLite RecordStore adapters for pdf-extract (Postgres arrives in Phase 7)."
 requires-python = ">=3.11"
 dependencies = [

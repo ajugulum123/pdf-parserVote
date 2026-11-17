@@ -46,7 +46,7 @@ from pdf_extract_ingest_gmail.models import (
     PdfProbe,
 )
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"
 
 __all__ = [
     "DEFAULT_LIMITS",

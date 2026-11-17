@@ -1419,7 +1419,7 @@ wheels = [
 
 [[package]]
 name = "pdf-extract"
-version = "0.0.0"
+version = "0.1.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -1446,7 +1446,7 @@ dev = [
 
 [[package]]
 name = "pdf-extract-blobstore-local"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/blobstore-local" }
 dependencies = [
     { name = "pdf-extract-core" },
@@ -1468,7 +1468,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-core"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "pydantic" },
@@ -1492,7 +1492,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-embeddings-gemini"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/embeddings-gemini" }
 dependencies = [
     { name = "pydantic" },
@@ -1516,7 +1516,7 @@ provides-extras = ["gemini", "testing"]
 
 [[package]]
 name = "pdf-extract-evals"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "evals" }
 dependencies = [
     { name = "pdf-extract-core" },
@@ -1578,7 +1578,7 @@ provides-extras = ["testing", "gmail"]
 
 [[package]]
 name = "pdf-extract-ingest-gmail"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/ingest-gmail" }
 dependencies = [
     { name = "google-api-python-client" },
@@ -1604,7 +1604,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-llm-anthropic"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/llm-anthropic" }
 dependencies = [
     { name = "anthropic" },
@@ -1626,7 +1626,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-llm-gemini"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/llm-gemini" }
 dependencies = [
     { name = "google-genai" },
@@ -1648,7 +1648,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-llm-openai-compatible"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/llm-openai-compatible" }
 dependencies = [
     { name = "httpx" },
@@ -1672,7 +1672,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-ocr-tesseract"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/ocr-tesseract" }
 dependencies = [
     { name = "pdf-extract-core" },
@@ -1692,7 +1692,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-recordstore-sql"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/recordstore-sql" }
 dependencies = [
     { name = "aiosqlite" },
@@ -1716,7 +1716,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-reviewqueue-memory"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/reviewqueue-memory" }
 dependencies = [
     { name = "pdf-extract-core" },
@@ -1738,7 +1738,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-service-api"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/service-api" }
 dependencies = [
     { name = "fastapi" },
@@ -1768,7 +1768,7 @@ provides-extras = ["testing"]
 
 [[package]]
 name = "pdf-extract-storage-supabase"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/storage-supabase" }
 dependencies = [
     { name = "asyncpg" },

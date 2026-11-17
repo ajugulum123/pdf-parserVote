@@ -1,6 +1,6 @@
 [project]
 name = "pdf-extract-llm-gemini"
-version = "0.0.0"
+version = "0.1.0"
 description = "Google Gemini LlmProvider adapter (image-mode voter) for pdf-extract."
 requires-python = ">=3.11"
 dependencies = [

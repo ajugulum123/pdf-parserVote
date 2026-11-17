@@ -15,7 +15,7 @@ from pdf_extract_embeddings_gemini.interface import (
     EmbeddingVersion,
 )
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"
 
 __all__ = [
     "EmbeddingConfig",

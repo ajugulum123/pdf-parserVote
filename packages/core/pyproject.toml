@@ -1,8 +1,11 @@
 [project]
 name = "pdf-extract-core"
-version = "0.0.0"
+version = "0.1.0"
 description = "Core PDF-extraction library: triage, voting, grounding, judge, audit, adapters."
 requires-python = ">=3.11"
+# LICENSE: TODO(license) — the open-source license (Apache-2.0 or MIT) is pending the
+# captain's choice. No LICENSE file or `license`/`classifiers` metadata is added until then;
+# see the repo README's License section. Do not publish to PyPI before this is resolved.
 dependencies = [
     "pydantic>=2.6",
     # PyMuPDF is the pinned PDF library used by page triage (Phase 2). Its version is
