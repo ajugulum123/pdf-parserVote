@@ -43,7 +43,8 @@ Which runs, in order:
 1. `supabase link` + `supabase db push` — applies `storage-supabase` `0001`→`0002`.
 2. `psql ... 0003_auth_roles_rls.sql` — applies the Phase-9 auth/role/audit migration.
 3. `vercel pull` + `vercel deploy` — deploys the core HTTP service (root
-   `packages/service-api`, entry `api/index.py`) with `deploy/vercel/vercel.json`.
+   `packages/service-api`, entry `api/index.py`, dependencies from that package's
+   `requirements.txt`) with `deploy/vercel/vercel.json`.
 
 The script **refuses to deploy** unless `--deploy` is passed and all three of
 `VERCEL_TOKEN`, `SUPABASE_DB_URL`, `SUPABASE_PROJECT_REF` are set.

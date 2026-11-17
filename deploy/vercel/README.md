@@ -3,20 +3,18 @@
 Vercel deployment config for the pdf-extract **core HTTP service** — the small HTTP/job
 interface the Mastra workflow calls so the pipeline logic stays in the Python core.
 
-## Entry point (assumption, reconcile on rebase)
+## Entry point
 
-The service itself is being built in parallel at **`packages/service-api`** and has not
-landed on `main` yet. This config assumes that package exposes a Vercel Python Function at
-**`api/index.py`** with an ASGI app named `app` (FastAPI/Starlette or equivalent). When
-`service-api` lands:
+The service lives at **`packages/service-api`** and exposes a Vercel Python Function at
+**`packages/service-api/api/index.py`** with a module-level ASGI app named `app` (it calls
+`pdf_extract_service.create_app()`). The function's dependencies — pinned third-party
+packages plus the in-repo workspace packages — are declared in
+**`packages/service-api/requirements.txt`**, which the service package owns; this folder
+only carries the platform config (`vercel.json`), the ignore list, and the env manifest.
 
-- confirm the entry path and ASGI variable, and adjust `vercel.json`'s `functions` key and
-  the `rootDirectory` used by `deploy/scripts/stage.sh` if they differ (one line each);
-- the function's `requirements.txt` / build is owned by `service-api`; this folder only
-  carries the platform config (`vercel.json`), the ignore list, and the env manifest.
-
-`vercel.json` here is the canonical config. `deploy/scripts/stage.sh` sets the Vercel
-**Root Directory** to the service package so Vercel builds only that function.
+`vercel.json` here is the canonical config: its `functions` key `api/index.py` resolves
+against the Vercel **Root Directory**, which `deploy/scripts/stage.sh` sets to
+`packages/service-api` so Vercel builds only that function.
 
 ## Files
 

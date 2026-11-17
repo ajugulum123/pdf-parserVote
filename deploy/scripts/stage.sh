@@ -47,6 +47,9 @@ require_env() {
 log "Validating configuration (offline)"
 step "vercel.json JSON well-formedness"
 python3 -c "import json,sys; json.load(open('${VERCEL_CONFIG}')); print('      vercel.json OK')"
+step "Vercel function entry + requirements present"
+test -f "${SERVICE_DIR}/api/index.py" && test -f "${SERVICE_DIR}/requirements.txt" \
+  && echo "      api/index.py + requirements.txt OK"
 step "Supabase config.toml presence"
 test -f "${REPO_ROOT}/deploy/supabase/config.toml" && echo "      config.toml OK"
 step "migration files present (storage-supabase 0001/0002 + deploy 0003)"

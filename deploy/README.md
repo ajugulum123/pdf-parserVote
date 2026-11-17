@@ -8,8 +8,8 @@ Secrets never live in the repository.
 ## Layout
 
 - `vercel/` — the core HTTP service deployment config (`vercel.json`, `.vercelignore`,
-  env manifest). The service itself lands at `packages/service-api` (built in parallel);
-  see `vercel/README.md` for the entry-point assumption.
+  env manifest). The service itself lives at `packages/service-api`, whose
+  `api/index.py` is the Vercel Python Function entry; see `vercel/README.md`.
 - `supabase/` — `config.toml` and the Phase-9 migration `0003_auth_roles_rls.sql` (JWT →
   client/role binding, the four app roles, and the `access_audit` log). The base schema
   migrations stay in `packages/storage-supabase`; `supabase/migrations/README.md` gives
