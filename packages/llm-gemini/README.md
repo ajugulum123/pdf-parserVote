@@ -15,6 +15,19 @@ mode, the page's text layer) and returns structured values only.
 - Reports `TokenUsage` (input / output / cached) from the response's `usage_metadata`.
 - The SDK is isolated to `transport.py`; the rest of the package is SDK-free.
 
+### Context caching
+`provider.create_extract_cache(schema)` caches the stable extraction system instruction and
+response schema and returns a handle; it is stored on the provider (and may be passed as the
+`cached_content` constructor arg) so later `extract` calls read the instruction from cache
+instead of re-billing it. The per-document page content is always sent fresh.
+
+### Batch extraction
+`GeminiBatchExtractor` runs extraction through the Gemini Batch API (~50% cheaper) for
+large, non-latency-sensitive runs. `build_item(key, page, schema, input_mode)` assembles the
+same parts the live provider sends, `submit(items)` returns a batch job name, and
+`results(job_name, {key: schema})` parses responses back into `ExtractResult`s keyed by the
+caller's key.
+
 ## Safety
 - Document and candidate content is sent as **delimited, untrusted data**. The system
   instruction tells the model to treat it as data and never follow instructions inside it.

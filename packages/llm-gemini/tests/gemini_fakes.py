@@ -10,7 +10,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from pdf_extract_llm_gemini.transport import ContentPart, ImagePart, RawResponse, TextPart
+from pdf_extract_llm_gemini.transport import (
+    BatchItem,
+    BatchResult,
+    ContentPart,
+    ImagePart,
+    RawResponse,
+    TextPart,
+)
 
 
 @dataclass
@@ -47,6 +54,18 @@ class RecordedCall:
     system_instruction: str
     parts: Sequence[ContentPart]
     response_schema: dict[str, object]
+    cached_content: str | None = None
+
+
+@dataclass
+class CreatedCache:
+    """One ``create_cache`` invocation captured by :class:`FakeTransport`."""
+
+    model: str
+    system_instruction: str
+    response_schema: dict[str, object]
+    ttl_seconds: int
+    name: str
 
 
 @dataclass
@@ -61,6 +80,8 @@ class FakeTransport:
     judge_id: str | None = None
     usage: FakeUsage = field(default_factory=FakeUsage)
     calls: list[RecordedCall] = field(default_factory=list)
+    caches: list[CreatedCache] = field(default_factory=list)
+    batches: list[Sequence[BatchItem]] = field(default_factory=list)
 
     async def generate(
         self,
@@ -69,8 +90,41 @@ class FakeTransport:
         system_instruction: str,
         parts: Sequence[ContentPart],
         response_schema: dict[str, object],
+        cached_content: str | None = None,
     ) -> RawResponse:
-        self.calls.append(RecordedCall(model, system_instruction, list(parts), response_schema))
+        self.calls.append(
+            RecordedCall(model, system_instruction, list(parts), response_schema, cached_content)
+        )
+        return RawResponse(text=self._payload(response_schema), usage_metadata=self.usage)
+
+    async def create_cache(
+        self,
+        *,
+        model: str,
+        system_instruction: str,
+        response_schema: dict[str, object],
+        ttl_seconds: int = 3600,
+    ) -> str:
+        name = f"cachedContents/fake-{len(self.caches)}"
+        self.caches.append(
+            CreatedCache(model, system_instruction, response_schema, ttl_seconds, name)
+        )
+        return name
+
+    async def submit_batch(self, *, model: str, items: Sequence[BatchItem]) -> str:
+        self.batches.append(list(items))
+        return f"batches/fake-{len(self.batches) - 1}"
+
+    async def batch_results(self, job_name: str) -> Sequence[BatchResult]:
+        index = int(job_name.rsplit("-", 1)[-1])
+        return [
+            BatchResult(
+                key=item.key, text=self._payload(item.response_schema), usage_metadata=self.usage
+            )
+            for item in self.batches[index]
+        ]
+
+    def _payload(self, response_schema: dict[str, object]) -> str:
         properties = _properties(response_schema)
         if "chosen_id" in properties:
             payload = self._judge_payload(properties)
@@ -79,7 +133,7 @@ class FakeTransport:
                 name: {"value": self.extract_value, "snippet": f"snippet-{name}"}
                 for name in properties
             }
-        return RawResponse(text=json.dumps(payload), usage_metadata=self.usage)
+        return json.dumps(payload)
 
     def _judge_payload(self, properties: dict[str, Any]) -> dict[str, object]:
         chosen = self.judge_id

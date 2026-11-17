@@ -40,8 +40,27 @@ class RawResponse:
     usage_metadata: object
 
 
+@dataclass(frozen=True)
+class BatchItem:
+    """One request in a batch: a stable key plus the same inputs as a generate call."""
+
+    key: str
+    system_instruction: str
+    parts: Sequence[ContentPart]
+    response_schema: dict[str, object]
+
+
+@dataclass(frozen=True)
+class BatchResult:
+    """One batch response, keyed back to its :class:`BatchItem`."""
+
+    key: str
+    text: str | None
+    usage_metadata: object
+
+
 class GeminiTransport(Protocol):
-    """One structured-JSON generation call. Implemented by the SDK or a test fake."""
+    """Generation plus explicit context caching and batching, over the SDK or a fake."""
 
     async def generate(
         self,
@@ -50,7 +69,27 @@ class GeminiTransport(Protocol):
         system_instruction: str,
         parts: Sequence[ContentPart],
         response_schema: dict[str, object],
+        cached_content: str | None = None,
     ) -> RawResponse: ...
+
+    async def create_cache(
+        self,
+        *,
+        model: str,
+        system_instruction: str,
+        response_schema: dict[str, object],
+        ttl_seconds: int = 3600,
+    ) -> str:
+        """Cache the stable system instruction + schema; return the cache handle name."""
+        ...
+
+    async def submit_batch(self, *, model: str, items: Sequence[BatchItem]) -> str:
+        """Submit a batch of generation requests; return the batch job name."""
+        ...
+
+    async def batch_results(self, job_name: str) -> Sequence[BatchResult]:
+        """Fetch a finished batch job's responses, keyed by each item's key."""
+        ...
 
 
 class SdkTransport:
@@ -80,20 +119,13 @@ class SdkTransport:
             raise RuntimeError(f"missing required environment variable: {ENV_GEMINI_API_KEY}")
         return genai.Client(api_key=key)
 
-    def _aio_models(self) -> object:
+    def _aio(self) -> object:
         if self._client is None:
             self._client = self._build_client()
-        # ``client.aio.models`` is the async generation surface.
-        return self._client.aio.models  # type: ignore[attr-defined]
+        return self._client.aio  # type: ignore[attr-defined]
 
-    async def generate(
-        self,
-        *,
-        model: str,
-        system_instruction: str,
-        parts: Sequence[ContentPart],
-        response_schema: dict[str, object],
-    ) -> RawResponse:
+    @staticmethod
+    def _contents(parts: Sequence[ContentPart]) -> list[object]:
         from google.genai import types
 
         contents: list[object] = []
@@ -102,13 +134,81 @@ class SdkTransport:
                 contents.append(types.Part.from_bytes(data=part.data, mime_type=part.mime_type))
             else:
                 contents.append(part.text)
+        return contents
+
+    async def generate(
+        self,
+        *,
+        model: str,
+        system_instruction: str,
+        parts: Sequence[ContentPart],
+        response_schema: dict[str, object],
+        cached_content: str | None = None,
+    ) -> RawResponse:
+        from google.genai import types
+
+        # When a cache handle is supplied, the system instruction already lives in the
+        # cache, so it is not resent (resending it would miss the cache).
         config = types.GenerateContentConfig(
-            system_instruction=system_instruction,
+            system_instruction=None if cached_content else system_instruction,
             response_mime_type="application/json",
             response_schema=response_schema,
             temperature=0.0,
+            cached_content=cached_content,
         )
-        response = await self._aio_models().generate_content(  # type: ignore[attr-defined]
-            model=model, contents=contents, config=config
+        response = await self._aio().models.generate_content(  # type: ignore[attr-defined]
+            model=model, contents=self._contents(parts), config=config
         )
         return RawResponse(text=response.text, usage_metadata=response.usage_metadata)
+
+    async def create_cache(
+        self,
+        *,
+        model: str,
+        system_instruction: str,
+        response_schema: dict[str, object],
+        ttl_seconds: int = 3600,
+    ) -> str:
+        from google.genai import types
+
+        config = types.CreateCachedContentConfig(
+            system_instruction=system_instruction,
+            ttl=f"{ttl_seconds}s",
+        )
+        cache = await self._aio().caches.create(model=model, config=config)  # type: ignore[attr-defined]
+        return str(cache.name)
+
+    async def submit_batch(self, *, model: str, items: Sequence[BatchItem]) -> str:
+        from google.genai import types
+
+        requests = [
+            {
+                "contents": self._contents(item.parts),
+                "config": types.GenerateContentConfig(
+                    system_instruction=item.system_instruction,
+                    response_mime_type="application/json",
+                    response_schema=item.response_schema,
+                    temperature=0.0,
+                ),
+            }
+            for item in items
+        ]
+        job = await self._aio().batches.create(  # type: ignore[attr-defined]
+            model=model, src={"inlined_requests": requests}
+        )
+        return str(job.name)
+
+    async def batch_results(self, job_name: str) -> Sequence[BatchResult]:
+        job = await self._aio().batches.get(name=job_name)  # type: ignore[attr-defined]
+        results: list[BatchResult] = []
+        inlined = getattr(getattr(job, "dest", None), "inlined_responses", None) or []
+        for index, entry in enumerate(inlined):
+            response = getattr(entry, "response", None)
+            results.append(
+                BatchResult(
+                    key=str(index),
+                    text=getattr(response, "text", None),
+                    usage_metadata=getattr(response, "usage_metadata", None),
+                )
+            )
+        return results
