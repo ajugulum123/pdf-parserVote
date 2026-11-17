@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest an enhancement to pdf-extract.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What are you trying to do, and where does the current design fall short?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: >
+        What you'd like to see. If it is provider-specific, note that it likely belongs in an
+        adapter package rather than the core (the core imports no vendor SDK).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Core (triage / voting / grounding / judge / audit)
+        - Adapter (OCR / LLM / storage / review)
+        - Evals / benchmarks
+        - Integrations (Gmail / service-api / Mastra)
+        - Deployment
+        - Docs
+    validations:
+      required: true

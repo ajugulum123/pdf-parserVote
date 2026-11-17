@@ -1,0 +1,53 @@
+name: Bug report
+description: Report incorrect behavior in pdf-extract.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Do not paste real client documents, emails or secrets.**
+        Reduce the problem to a minimal synthetic reproduction.
+  - type: input
+    id: package
+    attributes:
+      label: Package / area
+      description: e.g. pdf-extract-core (triage, voting, judge), an adapter, evals, service-api.
+      placeholder: pdf-extract-core — voting gate
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Package version or commit SHA.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you observed, including the decision path / gate outcome if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A small script or test using synthetic data and the in-memory fakes.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Python version, OS, and relevant adapter/provider (no secrets).
+    validations:
+      required: false

@@ -1,0 +1,10 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://example.invalid/pdf-extract/security/advisories/new
+    about: >
+      Report a security issue privately — do not open a public issue. Never include real
+      documents or secrets.
+  - name: Question / discussion
+    url: https://example.invalid/pdf-extract/discussions
+    about: Ask a usage question or discuss an idea before filing a feature request.
