@@ -1,0 +1,11 @@
+# Dependencies the Vercel Python runtime pip-installs for the function at api/index.py.
+#
+# The Vercel Root Directory is this package (packages/service-api); the monorepo is the
+# build context. Third-party versions are pinned to match pyproject.toml. The workspace
+# packages are installed from their in-repo relative paths; they are listed before `.` so
+# pip satisfies the service's workspace dependencies locally and never reaches for PyPI.
+fastapi==0.123.10
+uvicorn==0.40.0
+../core
+../reviewqueue-memory
+.
