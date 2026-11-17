@@ -1,16 +1,18 @@
-"""Stubbed pipeline orchestration producing an :class:`AuditRecord`.
+"""Pipeline orchestration producing an :class:`AuditRecord`.
 
-This wires the five adapters together and records a complete audit trail, so a document
-can be run end to end with fakes. The gate logic here is a deliberate **placeholder**:
-real page triage (Phase 2), the voting decision table (Phase 3) and the constrained
-judge and human fallback (Phase 4) replace the stubbed branches below. What is real now
-is the shape of the trail — gate decisions, votes, grounding, per-call usage, versions.
+This wires the adapters together and records a complete audit trail. The **voting gate**
+(Phase 3) is real: a deterministic parser plus two independent LLM voters are normalized,
+grounded against the page, and resolved by the pure decision table, with the second voter
+skipped on a clean page when the parser and the first LLM already agree. Escalations fall
+through to the judge and human-review paths, which remain the Phase-1 **stubs** that Phase
+4 replaces; what is already real there is the shape of the trail — gate decisions, votes,
+grounding, per-call usage and versions.
 """
 
 import asyncio
 import uuid
 from collections.abc import Awaitable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from time import perf_counter
 from typing import TypeVar
@@ -25,6 +27,7 @@ from pdf_extract_core.adapters.llm import (
 from pdf_extract_core.adapters.ocr import OcrEngine
 from pdf_extract_core.adapters.record import RecordStore
 from pdf_extract_core.adapters.review import ReviewItem, ReviewQueue
+from pdf_extract_core.grounding import ground
 from pdf_extract_core.models.audit import (
     AuditRecord,
     CallKind,
@@ -40,11 +43,16 @@ from pdf_extract_core.models.decision import (
     GroundingStatus,
 )
 from pdf_extract_core.models.document import Document, Page, TriageBand
-from pdf_extract_core.models.schema import FieldSchema, FieldSpec, Normalization
+from pdf_extract_core.models.schema import FieldSchema, FieldSpec
 from pdf_extract_core.models.vote import Vote, VoteSource
+from pdf_extract_core.normalize import normalize
+from pdf_extract_core.parsers.base import DocumentParser
 from pdf_extract_core.pricing import PriceBook, compute_cost
 from pdf_extract_core.triage.engine import triage_text
 from pdf_extract_core.versions import capture_versions
+from pdf_extract_core.voting.gate import FieldVotes, GatedField, gate_field
+from pdf_extract_core.voting.policy import VotingPolicy
+from pdf_extract_core.voting.table import VotingAction
 
 _T = TypeVar("_T")
 
@@ -63,6 +71,8 @@ class PipelineDeps:
     pricebook: PriceBook
     models: ModelConfig
     pdf_library: ComponentVersion | None = None
+    parser: DocumentParser | None = None
+    policy: VotingPolicy = field(default_factory=VotingPolicy)
 
 
 def _now() -> datetime:
@@ -75,52 +85,8 @@ async def _timed(coro: Awaitable[_T]) -> tuple[_T, float]:
     return result, (perf_counter() - start) * 1000.0
 
 
-def _normalize(value: str, spec: FieldSpec) -> str:
-    """Stub normalization; Phase 3 implements the per-rule canonicalization."""
-    if spec.normalization is Normalization.TRIM_CASEFOLD:
-        return value.strip().casefold()
-    return value.strip()
-
-
-def _ground(value: str, page: Page) -> GroundingResult:
-    """Deterministic substring grounding against the page's text (stub for Phase 3)."""
-    haystacks = [page.text_layer]
-    if page.ocr is not None:
-        haystacks.append(page.ocr.text)
-    needle = value.casefold()
-    for text in haystacks:
-        if needle and needle in text.casefold():
-            return GroundingResult(
-                status=GroundingStatus.FOUND,
-                page_number=page.page_number,
-                snippet=value,
-                match_score=1.0,
-            )
-    return GroundingResult(status=GroundingStatus.NOT_FOUND)
-
-
-def _vote_from_extract(
-    source: VoteSource, result: ExtractResult, field: str, spec: FieldSpec, page: Page
-) -> Vote:
-    raw = result.values.get(field)
-    if raw is None:
-        return Vote.abstain(source, "model returned null for this field")
-    return Vote.value(
-        source,
-        raw_value=raw,
-        normalized_value=_normalize(raw, spec),
-        snippet=result.snippets.get(field),
-        page_number=page.page_number,
-    )
-
-
-def _usage_with_cost(usage: CallUsage, pricebook: PriceBook) -> CallUsage:
-    cost, as_of = compute_cost(usage, pricebook)
-    return usage.model_copy(update={"cost": cost, "price_as_of": as_of})
-
-
 async def run(document: Document, schema: FieldSchema, deps: PipelineDeps) -> AuditRecord:
-    """Run ``document`` through the stubbed pipeline and return its audit record."""
+    """Run ``document`` through the pipeline and return its audit record."""
     started_at = _now()
     gates: list[GateDecision] = []
     usages: list[CallUsage] = []
@@ -128,24 +94,22 @@ async def run(document: Document, schema: FieldSchema, deps: PipelineDeps) -> Au
     pages = await _ensure_ocr(document, deps, gates, usages)
     page0 = pages[0]
 
-    mode_a = deps.models.llm_a.input_mode or "text"
-    mode_b = deps.models.llm_b.input_mode or "image"
-    (res_a, lat_a), (res_b, lat_b) = await asyncio.gather(
-        _timed(deps.llm_a.extract(page0, schema, mode_a)),
-        _timed(deps.llm_b.extract(page0, schema, mode_b)),
-    )
-    usages.append(_extract_usage(VoteSource.LLM_A, deps.models, res_a, lat_a, deps.pricebook))
-    usages.append(_extract_usage(VoteSource.LLM_B, deps.models, res_b, lat_b, deps.pricebook))
+    parser_votes = _parser_votes(document, schema, deps)
+    res_a, res_b = await _extract(page0, schema, parser_votes, deps, gates, usages)
 
     decisions: list[FieldDecision] = []
     for name in schema.field_names:
         spec = schema.field(name)
-        votes = (
-            Vote.abstain(VoteSource.PARSER, "no deterministic parser configured (stub)"),
-            _vote_from_extract(VoteSource.LLM_A, res_a, name, spec, page0),
-            _vote_from_extract(VoteSource.LLM_B, res_b, name, spec, page0),
+        field_votes = FieldVotes(
+            parser=parser_votes[name],
+            llm_a=_llm_vote(VoteSource.LLM_A, res_a, name, spec, page0, deps.policy),
+            llm_b=(
+                _llm_vote(VoteSource.LLM_B, res_b, name, spec, page0, deps.policy)
+                if res_b is not None
+                else None
+            ),
         )
-        decisions.append(await _decide_field(document, page0, spec, votes, deps, gates, usages))
+        decisions.append(await _resolve(document, page0, spec, field_votes, deps, gates, usages))
 
     versions = capture_versions(
         pdf_library=deps.pdf_library,
@@ -171,6 +135,195 @@ async def run(document: Document, schema: FieldSchema, deps: PipelineDeps) -> Au
     return audit
 
 
+# --------------------------------------------------------------------------- #
+# Extraction and voting
+# --------------------------------------------------------------------------- #
+def _parser_votes(document: Document, schema: FieldSchema, deps: PipelineDeps) -> dict[str, Vote]:
+    """Run the deterministic parser (if any) and turn its output into per-field votes."""
+    values = deps.parser.parse(document, schema) if deps.parser is not None else {}
+    votes: dict[str, Vote] = {}
+    for name in schema.field_names:
+        raw = values.get(name)
+        if raw is None:
+            reason = "parser found no value" if deps.parser else "no parser configured"
+            votes[name] = Vote.abstain(VoteSource.PARSER, reason)
+        else:
+            spec = schema.field(name)
+            votes[name] = Vote.value(
+                VoteSource.PARSER,
+                raw_value=raw,
+                normalized_value=normalize(raw, spec, deps.policy.normalization),
+            )
+    return votes
+
+
+async def _extract(
+    page: Page,
+    schema: FieldSchema,
+    parser_votes: dict[str, Vote],
+    deps: PipelineDeps,
+    gates: list[GateDecision],
+    usages: list[CallUsage],
+) -> tuple[ExtractResult, ExtractResult | None]:
+    """Extract with LLM A and, unless skipped on a clean page, LLM B."""
+    mode_a = deps.models.llm_a.input_mode or "text"
+    mode_b = deps.models.llm_b.input_mode or "image"
+
+    if _skip_eligible(page, schema, parser_votes, deps.policy):
+        res_a, lat_a = await _timed(deps.llm_a.extract(page, schema, mode_a))
+        usages.append(_extract_usage(VoteSource.LLM_A, deps.models, res_a, lat_a, deps.pricebook))
+        if _parser_agrees_with(parser_votes, res_a, schema, deps.policy):
+            gates.append(
+                _gate(
+                    "second_voter",
+                    "skipped",
+                    "clean page; parser and LLM A agree on every field",
+                    None,
+                    page.page_number,
+                )
+            )
+            return res_a, None
+        res_b, lat_b = await _timed(deps.llm_b.extract(page, schema, mode_b))
+        usages.append(_extract_usage(VoteSource.LLM_B, deps.models, res_b, lat_b, deps.pricebook))
+        return res_a, res_b
+
+    (res_a, lat_a), (res_b, lat_b) = await asyncio.gather(
+        _timed(deps.llm_a.extract(page, schema, mode_a)),
+        _timed(deps.llm_b.extract(page, schema, mode_b)),
+    )
+    usages.append(_extract_usage(VoteSource.LLM_A, deps.models, res_a, lat_a, deps.pricebook))
+    usages.append(_extract_usage(VoteSource.LLM_B, deps.models, res_b, lat_b, deps.pricebook))
+    return res_a, res_b
+
+
+def _skip_eligible(
+    page: Page, schema: FieldSchema, parser_votes: dict[str, Vote], policy: VotingPolicy
+) -> bool:
+    """A clean page may skip the second voter only when the parser covers every field."""
+    if not policy.skip_second_voter_on_clean:
+        return False
+    if page.triage is None or page.triage.band is not TriageBand.CLEAN:
+        return False
+    return all(not parser_votes[name].abstained for name in schema.field_names)
+
+
+def _parser_agrees_with(
+    parser_votes: dict[str, Vote], res_a: ExtractResult, schema: FieldSchema, policy: VotingPolicy
+) -> bool:
+    """True when LLM A's normalized value equals the parser's for every field."""
+    for name in schema.field_names:
+        raw = res_a.values.get(name)
+        if raw is None:
+            return False
+        a_norm = normalize(raw, schema.field(name), policy.normalization)
+        if a_norm != parser_votes[name].normalized_value:
+            return False
+    return True
+
+
+def _llm_vote(
+    source: VoteSource,
+    result: ExtractResult,
+    field_name: str,
+    spec: FieldSpec,
+    page: Page,
+    policy: VotingPolicy,
+) -> Vote:
+    raw = result.values.get(field_name)
+    if raw is None:
+        return Vote.abstain(source, "model returned null for this field")
+    return Vote.value(
+        source,
+        raw_value=raw,
+        normalized_value=normalize(raw, spec, policy.normalization),
+        snippet=result.snippets.get(field_name),
+        page_number=page.page_number,
+    )
+
+
+async def _resolve(
+    document: Document,
+    page: Page,
+    spec: FieldSpec,
+    field_votes: FieldVotes,
+    deps: PipelineDeps,
+    gates: list[GateDecision],
+    usages: list[CallUsage],
+) -> FieldDecision:
+    """Apply the voting gate; accept, reject, or escalate to the judge/human stub."""
+    gated = gate_field(spec, field_votes, page, deps.policy)
+    votes = _vote_tuple(field_votes)
+    decision = gated.decision
+
+    if decision.parser_outvoted:
+        gates.append(
+            _gate(
+                "parser_outvoted",
+                "flagged",
+                "parser value differs from the two agreeing LLMs",
+                spec.name,
+                page.page_number,
+            )
+        )
+
+    if decision.action is VotingAction.ACCEPT:
+        gates.append(_gate("voting", "accepted", decision.reason, spec.name, page.page_number))
+        for source in decision.missed:
+            gates.append(
+                _gate(
+                    "voting",
+                    "logged_miss",
+                    f"{source.value} disagreed",
+                    spec.name,
+                    page.page_number,
+                )
+            )
+        return FieldDecision(
+            field_name=spec.name,
+            final_value=decision.value,
+            path=DecisionPath.ACCEPTED,
+            grounding=gated.grounding,
+            votes=votes,
+        )
+
+    if decision.action is VotingAction.REJECT:
+        gates.append(_gate("voting", "rejected", decision.reason, spec.name, page.page_number))
+        return FieldDecision(
+            field_name=spec.name,
+            final_value=None,
+            path=DecisionPath.REJECTED,
+            grounding=GroundingResult(status=GroundingStatus.NOT_FOUND),
+            votes=votes,
+        )
+
+    gates.append(_gate("voting", "escalated", decision.reason, spec.name, page.page_number))
+    return await _judge_then_human(document, page, spec, votes, gated, deps, gates, usages)
+
+
+def _vote_tuple(field_votes: FieldVotes) -> tuple[Vote, ...]:
+    votes = [field_votes.parser, field_votes.llm_a]
+    if field_votes.llm_b is not None:
+        votes.append(field_votes.llm_b)
+    return tuple(votes)
+
+
+def _candidates(votes: tuple[Vote, ...]) -> tuple[JudgeCandidate, ...]:
+    """Raw candidate values for the judge, deduped by their normalized form."""
+    seen: set[str] = set()
+    out: list[JudgeCandidate] = []
+    for vote in votes:
+        if vote.raw_value is None or vote.normalized_value is None:
+            continue
+        if vote.normalized_value in seen:
+            continue
+        seen.add(vote.normalized_value)
+        out.append(JudgeCandidate(candidate_id=uuid.uuid4().hex, value=vote.raw_value))
+    return tuple(out)
+
+
+# --------------------------------------------------------------------------- #
+# OCR, judge/human (Phase-4 stubs) and usage helpers
+# --------------------------------------------------------------------------- #
 async def _ensure_ocr(
     document: Document,
     deps: PipelineDeps,
@@ -231,6 +384,88 @@ async def _ensure_ocr(
     return pages
 
 
+async def _judge_then_human(
+    document: Document,
+    page: Page,
+    spec: FieldSpec,
+    votes: tuple[Vote, ...],
+    gated: GatedField,
+    deps: PipelineDeps,
+    gates: list[GateDecision],
+    usages: list[CallUsage],
+) -> FieldDecision:
+    """Phase-4 stub: constrained judge, then human review on failure."""
+    candidates = _candidates(votes)
+    crop = await deps.blob.get(page.image_key) if page.image_key else b""
+    grounding = [gated.grounding_by_value.get(c.value, _not_found()) for c in candidates]
+    judge_out, latency = await _timed(deps.judge.judge(candidates, crop, grounding))
+    usages.append(_judge_usage(deps.models, judge_out.usage, latency, deps.pricebook))
+    result = judge_out.result
+
+    if result.chosen_value is not None:
+        grounded = _ground_value(result.chosen_value, page, spec, deps.policy)
+        if grounded.found:
+            gates.append(
+                _gate("judge", "accepted", "judge pick grounded", spec.name, page.page_number)
+            )
+            return FieldDecision(
+                field_name=spec.name,
+                final_value=result.chosen_value,
+                path=DecisionPath.JUDGE,
+                grounding=grounded,
+                votes=votes,
+                judge=result,
+            )
+        gates.append(
+            _gate("judge", "rejected", "judge pick failed grounding", spec.name, page.page_number)
+        )
+    else:
+        gates.append(_gate("judge", "none", "judge chose none", spec.name, page.page_number))
+
+    item = ReviewItem(
+        item_id=f"{document.document_id}:{spec.name}",
+        document_id=document.document_id,
+        field_name=spec.name,
+        candidates=tuple(c.value for c in candidates),
+        crop_key=page.image_key,
+        page_number=page.page_number,
+    )
+    await deps.review.enqueue(item)
+    decision = await deps.review.await_decision(item.item_id)
+    gates.append(
+        _gate("review", "resolved", f"reviewer {decision.reviewer_id}", spec.name, page.page_number)
+    )
+    grounded = (
+        _ground_value(decision.chosen_value, page, spec, deps.policy)
+        if decision.chosen_value is not None
+        else _not_found()
+    )
+    return FieldDecision(
+        field_name=spec.name,
+        final_value=decision.chosen_value,
+        path=DecisionPath.HUMAN,
+        grounding=grounded,
+        votes=votes,
+        judge=result,
+        review=decision,
+    )
+
+
+def _ground_value(raw: str, page: Page, spec: FieldSpec, policy: VotingPolicy) -> GroundingResult:
+    return ground(
+        raw,
+        normalize(raw, spec, policy.normalization),
+        page,
+        spec,
+        policy.grounding,
+        policy.normalization,
+    )
+
+
+def _not_found() -> GroundingResult:
+    return GroundingResult(status=GroundingStatus.NOT_FOUND)
+
+
 def _extract_usage(
     source: VoteSource,
     models: ModelConfig,
@@ -254,113 +489,6 @@ def _extract_usage(
     return _usage_with_cost(usage, pricebook)
 
 
-async def _decide_field(
-    document: Document,
-    page: Page,
-    spec: FieldSpec,
-    votes: tuple[Vote, ...],
-    deps: PipelineDeps,
-    gates: list[GateDecision],
-    usages: list[CallUsage],
-) -> FieldDecision:
-    """Placeholder accept/judge/human routing; Phases 3-4 replace this logic."""
-    by_source = {v.source: v for v in votes}
-    a_val = by_source[VoteSource.LLM_A].normalized_value
-    b_val = by_source[VoteSource.LLM_B].normalized_value
-
-    if a_val is not None and a_val == b_val:
-        grounding = _ground(a_val, page)
-        if grounding.found or not spec.critical:
-            gates.append(_gate("voting", "accepted", "both LLMs agree", spec.name))
-            return FieldDecision(
-                field_name=spec.name,
-                final_value=a_val,
-                path=DecisionPath.ACCEPTED,
-                grounding=grounding,
-                votes=votes,
-            )
-
-    candidates = _candidates(a_val, b_val)
-    if candidates:
-        return await _judge_then_human(document, page, spec, votes, candidates, deps, gates, usages)
-
-    gates.append(_gate("voting", "rejected", "no candidate values", spec.name))
-    return FieldDecision(
-        field_name=spec.name,
-        final_value=None,
-        path=DecisionPath.REJECTED,
-        grounding=GroundingResult(status=GroundingStatus.NOT_FOUND),
-        votes=votes,
-    )
-
-
-def _candidates(a_val: str | None, b_val: str | None) -> tuple[JudgeCandidate, ...]:
-    seen: list[str] = []
-    for value in (a_val, b_val):
-        if value is not None and value not in seen:
-            seen.append(value)
-    return tuple(JudgeCandidate(candidate_id=uuid.uuid4().hex, value=v) for v in seen)
-
-
-async def _judge_then_human(
-    document: Document,
-    page: Page,
-    spec: FieldSpec,
-    votes: tuple[Vote, ...],
-    candidates: tuple[JudgeCandidate, ...],
-    deps: PipelineDeps,
-    gates: list[GateDecision],
-    usages: list[CallUsage],
-) -> FieldDecision:
-    crop = await deps.blob.get(page.image_key) if page.image_key else b""
-    grounding = [_ground(c.value, page) for c in candidates]
-    judge_out, latency = await _timed(deps.judge.judge(candidates, crop, grounding))
-    usages.append(_judge_usage(deps.models, judge_out.usage, latency, deps.pricebook))
-    result = judge_out.result
-
-    if result.chosen_value is not None:
-        grounded = _ground(result.chosen_value, page)
-        if grounded.found:
-            gates.append(_gate("judge", "accepted", "judge pick grounded", spec.name))
-            return FieldDecision(
-                field_name=spec.name,
-                final_value=result.chosen_value,
-                path=DecisionPath.JUDGE,
-                grounding=grounded,
-                votes=votes,
-                judge=result,
-            )
-        gates.append(_gate("judge", "rejected", "judge pick failed grounding", spec.name))
-    else:
-        gates.append(_gate("judge", "none", "judge chose none", spec.name))
-
-    item = ReviewItem(
-        item_id=f"{document.document_id}:{spec.name}",
-        document_id=document.document_id,
-        field_name=spec.name,
-        candidates=tuple(c.value for c in candidates),
-        crop_key=page.image_key,
-        page_number=page.page_number,
-    )
-    await deps.review.enqueue(item)
-    decision = await deps.review.await_decision(item.item_id)
-    gates.append(_gate("review", "resolved", f"reviewer {decision.reviewer_id}", spec.name))
-    grounded = (
-        _ground(decision.chosen_value, page)
-        if decision.chosen_value is not None
-        else GroundingResult(status=GroundingStatus.NOT_FOUND)
-    )
-    return FieldDecision(
-        field_name=spec.name,
-        final_value=decision.chosen_value,
-        path=DecisionPath.HUMAN,
-        grounding=grounded,
-        votes=votes,
-        judge=result,
-        review=decision,
-    )
-
-
 def _judge_usage(
     models: ModelConfig, usage: TokenUsage, latency_ms: float, pricebook: PriceBook
 ) -> CallUsage:
@@ -379,7 +507,19 @@ def _judge_usage(
     return _usage_with_cost(call, pricebook)
 
 
-def _gate(gate: str, outcome: str, reason: str, field_name: str) -> GateDecision:
+def _usage_with_cost(usage: CallUsage, pricebook: PriceBook) -> CallUsage:
+    cost, as_of = compute_cost(usage, pricebook)
+    return usage.model_copy(update={"cost": cost, "price_as_of": as_of})
+
+
+def _gate(
+    gate: str, outcome: str, reason: str, field_name: str | None, page_number: int | None = None
+) -> GateDecision:
     return GateDecision(
-        gate=gate, outcome=outcome, reason=reason, field_name=field_name, timestamp=_now()
+        gate=gate,
+        outcome=outcome,
+        reason=reason,
+        field_name=field_name,
+        page_number=page_number,
+        timestamp=_now(),
     )
