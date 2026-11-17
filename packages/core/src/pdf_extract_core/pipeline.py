@@ -55,6 +55,8 @@ from pdf_extract_core.parsers.base import DocumentParser
 from pdf_extract_core.pricing import PriceBook, compute_cost
 from pdf_extract_core.review import build_review_item
 from pdf_extract_core.triage.engine import triage_text
+from pdf_extract_core.validation.apply import apply_validation
+from pdf_extract_core.validation.rules import ValidationRuleSet
 from pdf_extract_core.versions import capture_versions
 from pdf_extract_core.voting.gate import FieldVotes, GatedField, gate_field
 from pdf_extract_core.voting.policy import VotingPolicy
@@ -79,6 +81,7 @@ class PipelineDeps:
     pdf_library: ComponentVersion | None = None
     parser: DocumentParser | None = None
     policy: VotingPolicy = field(default_factory=VotingPolicy)
+    ruleset: ValidationRuleSet = field(default_factory=ValidationRuleSet)
 
 
 def _now() -> datetime:
@@ -116,6 +119,11 @@ async def run(document: Document, schema: FieldSchema, deps: PipelineDeps) -> Au
             ),
         )
         decisions.append(await _resolve(document, page0, spec, field_votes, deps, gates, usages))
+
+    decisions, validation_gates = await apply_validation(
+        document, decisions, schema, deps.ruleset, deps.review, page_number=page0.page_number
+    )
+    gates.extend(validation_gates)
 
     versions = capture_versions(
         pdf_library=deps.pdf_library,

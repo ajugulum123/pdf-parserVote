@@ -9,6 +9,8 @@ dependencies = [
     # recorded in every audit record's VersionInfo for determinism. It is the only
     # third-party PDF/vendor library the core imports.
     "pymupdf>=1.24,<1.27",
+    # PyYAML parses the dated price book (config/prices.yaml) in pdf_extract_core.cost.
+    "pyyaml>=6.0.2",
 ]
 
 [project.optional-dependencies]
@@ -21,6 +23,8 @@ testing = [
 [project.scripts]
 # `triage <pdf>` — print per-page bands and signals (Phase 2).
 triage = "pdf_extract_core.triage.cli:main"
+# `cost-estimate` — estimate or reconcile per-document extraction cost (Phase 5).
+cost-estimate = "pdf_extract_core.cost.cli:main"
 
 [build-system]
 requires = ["hatchling"]

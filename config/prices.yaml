@@ -1,0 +1,45 @@
+# Dated model price book for pdf-extract cost tracking.
+#
+# Prices are DATA, never logic: this is the only place model prices live (the core's
+# pricing.compute_cost reads a PriceBook loaded from here). Every entry carries the date
+# it was published and the source URL it came from, so a cost in an audit record can be
+# traced to a quoted price. Update this file when prices change; never hardcode a price
+# in code.
+#
+# Units: US dollars per 1,000,000 tokens. `cached_input_per_mtok` is the per-million rate
+# for cache-read (prompt-cache hit) input tokens. `batch_discount` is the fraction taken
+# off a call's computed cost when it is submitted through a provider batch API (both
+# Anthropic Message Batches and the Gemini Batch API advertise 50%).
+
+as_of: 2026-11-16
+batch_discount: 0.5
+
+models:
+  # --- Anthropic (first-party API rates) -------------------------------------------- #
+  - model_name: claude-sonnet-5-5
+    input_per_mtok: 2.00
+    output_per_mtok: 10.00
+    cached_input_per_mtok: 0.10
+    as_of: 2026-11-16
+    source_url: https://platform.claude.com/docs/en/about-claude/pricing
+  - model_name: claude-opus-5-5
+    input_per_mtok: 4.00
+    output_per_mtok: 20.00
+    cached_input_per_mtok: 0.20
+    as_of: 2026-11-16
+    source_url: https://platform.claude.com/docs/en/about-claude/pricing
+
+  # --- Google Gemini (paid tier, standard; prompts <=200k tokens) ------------------- #
+  # gemini-2.5-flash is the image-mode voter default (cheap, vision-capable).
+  - model_name: gemini-2.5-flash
+    input_per_mtok: 0.30
+    output_per_mtok: 2.50
+    cached_input_per_mtok: 0.03
+    as_of: 2026-11-16
+    source_url: https://aistudio.google.com/docs/pricing
+  - model_name: gemini-2.5-pro
+    input_per_mtok: 1.25
+    output_per_mtok: 10.00
+    cached_input_per_mtok: 0.125
+    as_of: 2026-11-16
+    source_url: https://aistudio.google.com/docs/pricing
