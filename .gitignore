@@ -14,6 +14,9 @@ __pycache__/
 coverage.xml
 htmlcov/
 
+# Eval/calibration report output (generated; never committed)
+evals/output/
+
 # Stop-hook retry counter (kept under .git/, listed here for clarity)
 .git/.pdf_extract_stop_hook_retries
 

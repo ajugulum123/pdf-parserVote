@@ -1,0 +1,67 @@
+{
+  "pages": [
+    {
+      "page_id": "digital",
+      "label": "clean",
+      "pdf_fixture": "digital.pdf",
+      "page_index": 0,
+      "text_layer": null
+    },
+    {
+      "page_id": "scanned",
+      "label": "messy",
+      "pdf_fixture": "scanned.pdf",
+      "page_index": 0,
+      "text_layer": null
+    },
+    {
+      "page_id": "broken_encoding",
+      "label": "messy",
+      "pdf_fixture": "broken_encoding.pdf",
+      "page_index": 0,
+      "text_layer": null
+    },
+    {
+      "page_id": "mixed-p1",
+      "label": "clean",
+      "pdf_fixture": "mixed.pdf",
+      "page_index": 0,
+      "text_layer": null
+    },
+    {
+      "page_id": "mixed-p2",
+      "label": "messy",
+      "pdf_fixture": "mixed.pdf",
+      "page_index": 1,
+      "text_layer": null
+    },
+    {
+      "page_id": "inline-clean-1",
+      "label": "clean",
+      "pdf_fixture": null,
+      "page_index": 0,
+      "text_layer": "Invoice number INV-9001 dated 2026-06-01 for consulting services provided to the client. The total amount due is 1450.00 payable within thirty days of the invoice date. Please remit payment to the account on file and thank you for your business."
+    },
+    {
+      "page_id": "inline-clean-2",
+      "label": "clean",
+      "pdf_fixture": null,
+      "page_index": 0,
+      "text_layer": "Invoice number INV-9002 dated 2026-06-01 for consulting services provided to the client. The total amount due is 1450.00 payable within thirty days of the invoice date. Please remit payment to the account on file and thank you for your business."
+    },
+    {
+      "page_id": "inline-messy-1",
+      "label": "messy",
+      "pdf_fixture": null,
+      "page_index": 0,
+      "text_layer": "xqzt (cid:34)(cid:12) wdfgh rrkln zxcvbn qwrtp lkjhgf mnbvcx plkjh zzxq"
+    },
+    {
+      "page_id": "inline-messy-2",
+      "label": "messy",
+      "pdf_fixture": null,
+      "page_index": 0,
+      "text_layer": ""
+    }
+  ]
+}

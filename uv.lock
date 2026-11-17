@@ -14,6 +14,7 @@ members = [
     "pdf-extract-blobstore-local",
     "pdf-extract-core",
     "pdf-extract-embeddings-gemini",
+    "pdf-extract-evals",
     "pdf-extract-ingest-gmail",
     "pdf-extract-llm-anthropic",
     "pdf-extract-llm-gemini",
@@ -1476,6 +1477,42 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.0" },
 ]
 provides-extras = ["gemini", "testing"]
+
+[[package]]
+name = "pdf-extract-evals"
+version = "0.0.0"
+source = { editable = "evals" }
+dependencies = [
+    { name = "pdf-extract-core" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+real = [
+    { name = "pdf-extract-blobstore-local" },
+    { name = "pdf-extract-llm-anthropic" },
+    { name = "pdf-extract-llm-gemini" },
+    { name = "pdf-extract-ocr-tesseract" },
+    { name = "pdf-extract-recordstore-sql" },
+    { name = "pdf-extract-reviewqueue-memory" },
+]
+testing = [
+    { name = "pdf-extract-core", extra = ["testing"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pdf-extract-blobstore-local", marker = "extra == 'real'", editable = "packages/blobstore-local" },
+    { name = "pdf-extract-core", editable = "packages/core" },
+    { name = "pdf-extract-core", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/core" },
+    { name = "pdf-extract-llm-anthropic", marker = "extra == 'real'", editable = "packages/llm-anthropic" },
+    { name = "pdf-extract-llm-gemini", marker = "extra == 'real'", editable = "packages/llm-gemini" },
+    { name = "pdf-extract-ocr-tesseract", marker = "extra == 'real'", editable = "packages/ocr-tesseract" },
+    { name = "pdf-extract-recordstore-sql", marker = "extra == 'real'", editable = "packages/recordstore-sql" },
+    { name = "pdf-extract-reviewqueue-memory", marker = "extra == 'real'", editable = "packages/reviewqueue-memory" },
+    { name = "pydantic", specifier = ">=2.6" },
+]
+provides-extras = ["testing", "real"]
 
 [[package]]
 name = "pdf-extract-ingest-gmail"

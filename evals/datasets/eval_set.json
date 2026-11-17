@@ -1,0 +1,246 @@
+{
+  "schemas": [
+    {
+      "doc_type": "invoice",
+      "version": "1",
+      "fields": [
+        {
+          "name": "invoice_number",
+          "type": "string",
+          "description": "invoice_number",
+          "normalization": "trim_casefold",
+          "critical": true
+        },
+        {
+          "name": "total",
+          "type": "currency",
+          "description": "total",
+          "normalization": "currency",
+          "critical": true
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "description": "date",
+          "normalization": "iso_date",
+          "critical": true
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "description": "notes",
+          "normalization": "trim_casefold",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "doc_type": "receipt",
+      "version": "1",
+      "fields": [
+        {
+          "name": "merchant",
+          "type": "string",
+          "description": "merchant",
+          "normalization": "trim_casefold",
+          "critical": false
+        },
+        {
+          "name": "total",
+          "type": "currency",
+          "description": "total",
+          "normalization": "currency",
+          "critical": true
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "description": "date",
+          "normalization": "iso_date",
+          "critical": true
+        }
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "doc_id": "inv-001",
+      "doc_type": "invoice",
+      "client_id": "client-acme",
+      "pages": [
+        {
+          "page_number": 1,
+          "text_layer": "Invoice INV-1001 issued 2026-03-01 for consulting services rendered. Total: $100.00 due on receipt. Notes: paid in full. Thank you for your business.",
+          "image_key": null,
+          "image_width": 1700,
+          "image_height": 2200,
+          "dpi": 200
+        }
+      ],
+      "ground_truth": {
+        "invoice_number": "INV-1001",
+        "total": "$100.00",
+        "date": "2026-03-01",
+        "notes": "paid in full"
+      },
+      "voters": {
+        "llm_a": {
+          "invoice_number": "INV-1001",
+          "total": "$100.00",
+          "date": "2026-03-01",
+          "notes": "paid in full"
+        },
+        "llm_b": {
+          "invoice_number": "INV-1001",
+          "total": "$100.00",
+          "date": "2026-03-01",
+          "notes": "paid in full"
+        },
+        "judge": {}
+      }
+    },
+    {
+      "doc_id": "inv-002",
+      "doc_type": "invoice",
+      "client_id": "client-acme",
+      "pages": [
+        {
+          "page_number": 1,
+          "text_layer": "Invoice INV-2002 dated 2026-03-05 for monthly services. Total: $250.00 payable net 30. Notes: net 30 terms apply.",
+          "image_key": null,
+          "image_width": 1700,
+          "image_height": 2200,
+          "dpi": 200
+        }
+      ],
+      "ground_truth": {
+        "invoice_number": "INV-2002",
+        "total": "$250.00",
+        "date": "2026-03-05",
+        "notes": "net 30 terms apply"
+      },
+      "voters": {
+        "llm_a": {
+          "invoice_number": "INV-2002",
+          "total": "$250.00",
+          "date": "2026-03-05",
+          "notes": "net 30 terms apply"
+        },
+        "llm_b": {
+          "invoice_number": "INV-2OO2",
+          "total": "$250.00",
+          "date": "2026-03-05",
+          "notes": "net 30 terms apply"
+        },
+        "judge": {}
+      }
+    },
+    {
+      "doc_id": "inv-003",
+      "doc_type": "invoice",
+      "client_id": "client-beta",
+      "pages": [
+        {
+          "page_number": 1,
+          "text_layer": "Invoice INV-3003 dated 2026-04-01 for project delivery. Grand total: $500.00 due. Notes: thank you for your business.",
+          "image_key": null,
+          "image_width": 1700,
+          "image_height": 2200,
+          "dpi": 200
+        }
+      ],
+      "ground_truth": {
+        "invoice_number": "INV-3003",
+        "total": "$500.00",
+        "date": "2026-04-01",
+        "notes": "thank you for your business"
+      },
+      "voters": {
+        "llm_a": {
+          "invoice_number": "INV-3003",
+          "total": "$50.00",
+          "date": "2026-04-02",
+          "notes": "thank you for your business"
+        },
+        "llm_b": {
+          "invoice_number": "INV-3003",
+          "total": "$50.00",
+          "date": "2026-04-03",
+          "notes": "thank you for your business"
+        },
+        "judge": {
+          "total": "$500.00",
+          "date": null
+        }
+      }
+    },
+    {
+      "doc_id": "rcpt-001",
+      "doc_type": "receipt",
+      "client_id": "client-acme",
+      "pages": [
+        {
+          "page_number": 1,
+          "text_layer": "Acme Store receipt for your purchase today. Total: $12.50 paid by card. Date 2026-05-01. Thank you for shopping with us.",
+          "image_key": null,
+          "image_width": 1700,
+          "image_height": 2200,
+          "dpi": 200
+        }
+      ],
+      "ground_truth": {
+        "merchant": "Acme Store",
+        "total": "$12.50",
+        "date": "2026-05-01"
+      },
+      "voters": {
+        "llm_a": {
+          "merchant": "Acme Store",
+          "total": "$12.50",
+          "date": "2026-05-01"
+        },
+        "llm_b": {
+          "merchant": "Acme Store",
+          "total": "$12.50",
+          "date": "2026-05-01"
+        },
+        "judge": {}
+      }
+    },
+    {
+      "doc_id": "rcpt-002",
+      "doc_type": "receipt",
+      "client_id": "client-beta",
+      "pages": [
+        {
+          "page_number": 1,
+          "text_layer": "Beta Mart receipt for groceries. Total: $30.00 paid in cash. Date 2026-05-10. Please keep this receipt.",
+          "image_key": null,
+          "image_width": 1700,
+          "image_height": 2200,
+          "dpi": 200
+        }
+      ],
+      "ground_truth": {
+        "merchant": "Beta Mart",
+        "total": "$30.00",
+        "date": "2026-05-10"
+      },
+      "voters": {
+        "llm_a": {
+          "merchant": "Beta Mart",
+          "total": "$3.00",
+          "date": "2026-05-10"
+        },
+        "llm_b": {
+          "merchant": "Gamma Shop",
+          "total": "$3.00",
+          "date": "2026-05-10"
+        },
+        "judge": {
+          "total": "$30.00"
+        }
+      }
+    }
+  ]
+}

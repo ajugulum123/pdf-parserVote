@@ -9,7 +9,7 @@ readme = "README.md"
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*"]
+members = ["packages/*", "evals"]
 
 [dependency-groups]
 dev = [
@@ -67,6 +67,8 @@ src = [
     "packages/ingest-gmail/src",
     "packages/llm-anthropic/src",
     "packages/llm-gemini/src",
+    "evals/src",
+    "evals",
     "scripts",
 ]
 
@@ -87,7 +89,7 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 # src-layout package roots plus the flat `scripts/` dir are package bases, so each
 # source file maps to a single, unambiguous module name under --explicit-package-bases.
-mypy_path = "packages/core/src:packages/recordstore-sql/src:packages/ocr-tesseract/src:packages/storage-supabase/src:packages/embeddings-gemini/src:packages/ingest-gmail/src:packages/llm-anthropic/src:packages/llm-gemini/src:scripts"
+mypy_path = "packages/core/src:packages/recordstore-sql/src:packages/ocr-tesseract/src:packages/storage-supabase/src:packages/embeddings-gemini/src:packages/ingest-gmail/src:packages/llm-anthropic/src:packages/llm-gemini/src:evals/src:evals:scripts"
 explicit_package_bases = true
 
 # PyMuPDF (fitz) ships no type stubs; it is isolated behind
@@ -118,7 +120,7 @@ ignore_missing_imports = true
 # Tests
 # --------------------------------------------------------------------------- #
 [tool.pytest.ini_options]
-testpaths = ["packages", "scripts/tests"]
+testpaths = ["packages", "evals/tests", "scripts/tests"]
 pythonpath = ["scripts"]
 addopts = "-q"
 
