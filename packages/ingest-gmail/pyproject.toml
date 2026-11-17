@@ -1,8 +1,20 @@
 [project]
 name = "pdf-extract-ingest-gmail"
 version = "0.0.0"
-description = "Gmail intake service: push notifications, auth checks, deduplication."
+description = "Gmail intake service: push notifications, SPF/DKIM/DMARC checks, domain bucketing, forwarded-mail handling, dedup, isolated attachment parsing."
 requires-python = ">=3.11"
+dependencies = [
+    "pdf-extract-core",
+    "google-api-python-client==2.149.0",
+    "google-auth==2.62.2",
+]
+
+[project.optional-dependencies]
+# The shared conformance helpers live in pdf_extract_core.testing and import pytest.
+testing = [
+    "pdf-extract-core[testing]",
+    "pytest>=8.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -10,3 +22,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pdf_extract_ingest_gmail"]
+
+[tool.uv.sources]
+pdf-extract-core = { workspace = true }

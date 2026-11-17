@@ -101,6 +101,18 @@ ignore_missing_imports = true
 module = ["asyncpg", "asyncpg.*"]
 ignore_missing_imports = true
 
+# The Google API client / auth SDKs ship no type stubs; they are isolated behind
+# pdf_extract_ingest_gmail.gmail_client (the only importer), so the rest stays typed.
+[[tool.mypy.overrides]]
+module = [
+    "googleapiclient",
+    "googleapiclient.*",
+    "google.oauth2",
+    "google.oauth2.*",
+    "google_auth_httplib2",
+]
+ignore_missing_imports = true
+
 # --------------------------------------------------------------------------- #
 # Tests
 # --------------------------------------------------------------------------- #
