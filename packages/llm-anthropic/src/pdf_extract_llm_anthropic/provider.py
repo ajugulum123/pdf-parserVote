@@ -35,6 +35,7 @@ from pdf_extract_core.models.decision import GroundingResult, JudgeResult
 from pdf_extract_core.models.document import Page
 from pdf_extract_core.models.schema import FieldSchema
 from pdf_extract_llm_anthropic import prompts
+from pdf_extract_llm_anthropic._requests import extract_messages
 from pdf_extract_llm_anthropic._usage import to_token_usage
 
 _PROVIDER = "anthropic"
@@ -114,11 +115,7 @@ class AnthropicLlmProvider:
                 "AnthropicLlmProvider is the text voter; a Page carries no image bytes "
                 "to this interface, so input_mode='image' is unsupported here"
             )
-        page_text = page.text_layer.strip() or (page.ocr.text if page.ocr else "")
-        messages: list[MessageParam] = [
-            {"role": "user", "content": prompts.extract_user_text(page_text)},
-            {"role": "assistant", "content": prompts.JSON_PREFIX},
-        ]
+        messages: list[MessageParam] = extract_messages(page)
         message = await self._client.messages.create(
             model=self._model_name,
             max_tokens=self._max_tokens,

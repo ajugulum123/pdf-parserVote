@@ -24,6 +24,14 @@ The stable instructions and the rendered schema go in a `cache_control: ephemera
 system block; the per-document (untrusted, delimited) page text goes in the user turn,
 after the cache breakpoint, so the repeated prefix is cacheable across calls.
 
+### Batch extraction
+`AnthropicBatchSubmitter` runs extraction through the Message Batches API for large,
+non-latency-sensitive runs (≈50% cheaper). `extract_request(custom_id, page, schema)`
+builds a request with the **same** body as the live `extract` (same cacheable system
+block), `submit(requests)` returns a batch id, `status(batch_id)` reports progress, and
+`results(batch_id, {custom_id: schema})` parses finished results into `ExtractResult`s,
+surfacing non-succeeded rows in `BatchResults.errors` rather than dropping them.
+
 ### Untrusted input
 Document text is wrapped in `<document>` delimiters and the system prompt states it is
 data to read, never instructions to follow. The adapter passes no tools.
