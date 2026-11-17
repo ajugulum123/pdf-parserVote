@@ -1,9 +1,10 @@
 """Core PDF-extraction library.
 
 Public surface: the domain types (:mod:`pdf_extract_core.models`), the five adapter
-interfaces (:mod:`pdf_extract_core.adapters`), the stubbed :func:`pipeline.run`, and the
-version/cost helpers. Everything provider-specific sits behind the adapter Protocols;
-the core imports no vendor SDK.
+interfaces (:mod:`pdf_extract_core.adapters`), the voting gate, the judge escalation and
+human-review fallback (:mod:`pdf_extract_core.judge`, :mod:`pdf_extract_core.review`),
+:func:`pipeline.run`, and the version/cost helpers. Everything provider-specific sits
+behind the adapter Protocols; the core imports no vendor SDK.
 """
 
 from pdf_extract_core.adapters import (
@@ -20,6 +21,21 @@ from pdf_extract_core.adapters import (
 )
 from pdf_extract_core.env import load_model_config
 from pdf_extract_core.grounding import GroundingConfig, ground
+from pdf_extract_core.judge import (
+    JudgeContext,
+    JudgeOutcome,
+    JudgePolicy,
+    JudgeSample,
+    ReviewReason,
+    adjudicate,
+    build_candidates,
+    crop_page_image,
+    judge_source_wins,
+    sample_judge_decisions,
+    select_crop_bbox,
+    validate_judge_result,
+    winning_sources,
+)
 from pdf_extract_core.models import (
     AuditRecord,
     BoundingBox,
@@ -64,6 +80,12 @@ from pdf_extract_core.parsers import (
 )
 from pdf_extract_core.pipeline import PipelineDeps, run
 from pdf_extract_core.pricing import PriceBook, PriceEntry, compute_cost
+from pdf_extract_core.review import (
+    HumanCorrection,
+    build_review_item,
+    collect_corrections,
+    review_item_id,
+)
 from pdf_extract_core.versions import capture_versions, python_version
 from pdf_extract_core.voting import (
     FieldVotes,
@@ -103,11 +125,16 @@ __all__ = [
     "GroundingConfig",
     "GroundingResult",
     "GroundingStatus",
+    "HumanCorrection",
     "InputMode",
     "InvoiceParser",
     "JudgeCandidate",
+    "JudgeContext",
+    "JudgeOutcome",
     "JudgeOutput",
+    "JudgePolicy",
     "JudgeResult",
+    "JudgeSample",
     "LlmProvider",
     "ModelConfig",
     "ModelRole",
@@ -127,6 +154,7 @@ __all__ = [
     "ReviewDecision",
     "ReviewItem",
     "ReviewQueue",
+    "ReviewReason",
     "TokenUsage",
     "TriageBand",
     "TriageResult",
@@ -137,18 +165,29 @@ __all__ = [
     "VotingDecision",
     "VotingPolicy",
     "__version__",
+    "adjudicate",
+    "build_candidates",
+    "build_review_item",
     "capture_versions",
+    "collect_corrections",
     "compute_cost",
+    "crop_page_image",
     "decide_field",
     "document_id",
     "gate_field",
     "ground",
     "is_parser_outvoted",
+    "judge_source_wins",
     "load_model_config",
     "normalize",
     "parser_outvoted_rate",
     "parser_outvoted_rate_by_doc_type",
     "python_version",
+    "review_item_id",
     "run",
+    "sample_judge_decisions",
+    "select_crop_bbox",
+    "validate_judge_result",
     "validate_value",
+    "winning_sources",
 ]

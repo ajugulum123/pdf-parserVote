@@ -4,9 +4,13 @@ This wires the adapters together and records a complete audit trail. The **votin
 (Phase 3) is real: a deterministic parser plus two independent LLM voters are normalized,
 grounded against the page, and resolved by the pure decision table, with the second voter
 skipped on a clean page when the parser and the first LLM already agree. Escalations fall
-through to the judge and human-review paths, which remain the Phase-1 **stubs** that Phase
-4 replaces; what is already real there is the shape of the trail — gate decisions, votes,
-grounding, per-call usage and versions.
+through to the **judge** (Phase 4): the page region is cropped, the candidates are
+anonymized and shuffled, the judge picks one or answers ``none``, and its pick is re-grounded
+before acceptance (see :mod:`pdf_extract_core.judge`). Anything the judge cannot resolve —
+``none``, an ungrounded pick, or (by policy) a critical field it resolved alone — goes to a
+human through :mod:`pdf_extract_core.review`, and the document stays pending until the
+reviewer decides. Every gate decision, vote, grounding, judge result, review decision,
+per-call usage and version is recorded.
 """
 
 import asyncio
@@ -20,14 +24,15 @@ from typing import TypeVar
 from pdf_extract_core.adapters.blob import BlobStore
 from pdf_extract_core.adapters.llm import (
     ExtractResult,
-    JudgeCandidate,
     LlmProvider,
     TokenUsage,
 )
 from pdf_extract_core.adapters.ocr import OcrEngine
 from pdf_extract_core.adapters.record import RecordStore
-from pdf_extract_core.adapters.review import ReviewItem, ReviewQueue
+from pdf_extract_core.adapters.review import ReviewQueue
 from pdf_extract_core.grounding import ground
+from pdf_extract_core.judge import adjudicate, crop_page_image, select_crop_bbox
+from pdf_extract_core.judge.escalate import JudgeOutcome, ReviewReason
 from pdf_extract_core.models.audit import (
     AuditRecord,
     CallKind,
@@ -48,6 +53,7 @@ from pdf_extract_core.models.vote import Vote, VoteSource
 from pdf_extract_core.normalize import normalize
 from pdf_extract_core.parsers.base import DocumentParser
 from pdf_extract_core.pricing import PriceBook, compute_cost
+from pdf_extract_core.review import build_review_item
 from pdf_extract_core.triage.engine import triage_text
 from pdf_extract_core.versions import capture_versions
 from pdf_extract_core.voting.gate import FieldVotes, GatedField, gate_field
@@ -307,17 +313,17 @@ def _vote_tuple(field_votes: FieldVotes) -> tuple[Vote, ...]:
     return tuple(votes)
 
 
-def _candidates(votes: tuple[Vote, ...]) -> tuple[JudgeCandidate, ...]:
-    """Raw candidate values for the judge, deduped by their normalized form."""
+def _raw_candidates(votes: tuple[Vote, ...]) -> tuple[str, ...]:
+    """The distinct raw candidate values, deduped by normalized form, in vote order."""
     seen: set[str] = set()
-    out: list[JudgeCandidate] = []
+    out: list[str] = []
     for vote in votes:
         if vote.raw_value is None or vote.normalized_value is None:
             continue
         if vote.normalized_value in seen:
             continue
         seen.add(vote.normalized_value)
-        out.append(JudgeCandidate(candidate_id=uuid.uuid4().hex, value=vote.raw_value))
+        out.append(vote.raw_value)
     return tuple(out)
 
 
@@ -394,46 +400,73 @@ async def _judge_then_human(
     gates: list[GateDecision],
     usages: list[CallUsage],
 ) -> FieldDecision:
-    """Phase-4 stub: constrained judge, then human review on failure."""
-    candidates = _candidates(votes)
-    crop = await deps.blob.get(page.image_key) if page.image_key else b""
-    grounding = [gated.grounding_by_value.get(c.value, _not_found()) for c in candidates]
-    judge_out, latency = await _timed(deps.judge.judge(candidates, crop, grounding))
-    usages.append(_judge_usage(deps.models, judge_out.usage, latency, deps.pricebook))
-    result = judge_out.result
+    """Constrained judge, then human review when the judge cannot resolve the field."""
+    image_bytes = await deps.blob.get(page.image_key) if page.image_key else b""
+    bbox = select_crop_bbox(gated.grounding_by_value.values())
+    crop = crop_page_image(image_bytes, bbox, padding_px=deps.policy.judge.crop_padding_px)
 
-    if result.chosen_value is not None:
-        grounded = _ground_value(result.chosen_value, page, spec, deps.policy)
-        if grounded.found:
-            gates.append(
-                _gate("judge", "accepted", "judge pick grounded", spec.name, page.page_number)
-            )
-            return FieldDecision(
-                field_name=spec.name,
-                final_value=result.chosen_value,
-                path=DecisionPath.JUDGE,
-                grounding=grounded,
-                votes=votes,
-                judge=result,
-            )
+    outcome = await adjudicate(
+        spec=spec,
+        votes=votes,
+        grounding_by_value=gated.grounding_by_value,
+        crop=crop,
+        judge=deps.judge,
+        policy=deps.policy.judge,
+        ground_pick=lambda value: _ground_value(value, page, spec, deps.policy),
+    )
+    usages.append(_judge_usage(deps.models, outcome.usage, outcome.latency_ms, deps.pricebook))
+
+    if not outcome.needs_review:
         gates.append(
-            _gate("judge", "rejected", "judge pick failed grounding", spec.name, page.page_number)
+            _gate("judge", "accepted", _accept_reason(outcome), spec.name, page.page_number)
         )
-    else:
-        gates.append(_gate("judge", "none", "judge chose none", spec.name, page.page_number))
+        return FieldDecision(
+            field_name=spec.name,
+            final_value=outcome.accepted_value,
+            path=DecisionPath.JUDGE,
+            grounding=outcome.grounding,
+            votes=votes,
+            judge=outcome.result,
+        )
 
-    item = ReviewItem(
-        item_id=f"{document.document_id}:{spec.name}",
+    reason = outcome.review_reason
+    assert reason is not None  # needs_review always carries a reason
+    gates.append(_gate("judge", reason.value, _review_reason(outcome), spec.name, page.page_number))
+    return await _human_review(document, page, spec, votes, outcome, deps, gates)
+
+
+async def _human_review(
+    document: Document,
+    page: Page,
+    spec: FieldSpec,
+    votes: tuple[Vote, ...],
+    outcome: JudgeOutcome,
+    deps: PipelineDeps,
+    gates: list[GateDecision],
+) -> FieldDecision:
+    """Enqueue the field for a human, wait for the decision, and record it.
+
+    The judge's (advisory) output is carried onto the human decision for the audit trail.
+    """
+    reason = outcome.review_reason
+    assert reason is not None
+    item = build_review_item(
         document_id=document.document_id,
         field_name=spec.name,
-        candidates=tuple(c.value for c in candidates),
+        candidates=_raw_candidates(votes),
         crop_key=page.image_key,
         page_number=page.page_number,
     )
     await deps.review.enqueue(item)
     decision = await deps.review.await_decision(item.item_id)
     gates.append(
-        _gate("review", "resolved", f"reviewer {decision.reviewer_id}", spec.name, page.page_number)
+        _gate(
+            "review",
+            "resolved",
+            f"reviewer {decision.reviewer_id} ({reason.value})",
+            spec.name,
+            page.page_number,
+        )
     )
     grounded = (
         _ground_value(decision.chosen_value, page, spec, deps.policy)
@@ -446,9 +479,22 @@ async def _judge_then_human(
         path=DecisionPath.HUMAN,
         grounding=grounded,
         votes=votes,
-        judge=result,
+        judge=outcome.result,
         review=decision,
     )
+
+
+def _accept_reason(outcome: JudgeOutcome) -> str:
+    sources = ",".join(source.value for source in outcome.winning_sources)
+    return f"judge pick grounded (sources: {sources})" if sources else "judge pick grounded"
+
+
+def _review_reason(outcome: JudgeOutcome) -> str:
+    if outcome.review_reason is ReviewReason.JUDGE_UNGROUNDED:
+        return "judge pick failed grounding"
+    if outcome.review_reason is ReviewReason.JUDGE_RESOLVED_CRITICAL:
+        return "critical field resolved by the judge alone; human confirmation required"
+    return outcome.result.reason or "judge chose none"
 
 
 def _ground_value(raw: str, page: Page, spec: FieldSpec, policy: VotingPolicy) -> GroundingResult:

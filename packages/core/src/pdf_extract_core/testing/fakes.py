@@ -68,6 +68,7 @@ class FakeLlmProvider:
         snippets: dict[str, str] | None = None,
         usage: TokenUsage | None = None,
         judge_accepts: Sequence[str] = (),
+        judge_result: JudgeResult | None = None,
     ) -> None:
         self._role = role
         self._provider = provider
@@ -77,6 +78,7 @@ class FakeLlmProvider:
         self._snippets = snippets or {}
         self._usage = usage or TokenUsage(input_tokens=1000, output_tokens=50)
         self._judge_accepts = set(judge_accepts)
+        self._judge_result = judge_result
 
     def model_version(self) -> ModelVersion:
         return ModelVersion(
@@ -99,6 +101,9 @@ class FakeLlmProvider:
         crop: bytes,
         grounding: Sequence[GroundingResult],
     ) -> JudgeOutput:
+        # An explicit result wins, so tests can drive new-value / uncited / none replies.
+        if self._judge_result is not None:
+            return JudgeOutput(result=self._judge_result, usage=self._usage)
         for candidate in candidates:
             if candidate.value in self._judge_accepts:
                 return JudgeOutput(
