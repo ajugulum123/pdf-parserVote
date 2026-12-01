@@ -16,7 +16,25 @@ storage and deployment config are integrations around it.
 
 > **Status:** `0.1.0`, first tagged release. **License:** _TODO_ — Apache-2.0 vs MIT is pending
 > (see [License](#license)); until it is chosen there is no `LICENSE` file and the packages are
-> **not published to PyPI**. Install from source (below).
+> **not published to PyPI**. Install from source (see [Installation](#installation)).
+
+## Contents
+
+- [How it works](#how-it-works)
+- [How this differs from single-model and plain-consensus extraction](#how-this-differs-from-single-model-and-plain-consensus-extraction)
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Plugging in real OCR and LLM providers](#plugging-in-real-ocr-and-llm-providers)
+- [Configuration & environment variables](#configuration--environment-variables)
+- [Examples](#examples)
+- [Testing](#testing)
+- [Evaluation & calibration](#evaluation--calibration)
+- [Benchmarks](#benchmarks)
+- [HTTP service & orchestration](#http-service--orchestration)
+- [Deployment](#deployment)
+- [Repository layout](#repository-layout)
+- [Development](#development)
+- [License](#license)
 
 ## How it works
 
@@ -87,6 +105,34 @@ flowchart TD
 
 LLM self-reported confidence is never a gate.
 
+## Installation
+
+The repository is a [uv](https://docs.astral.sh/uv/) workspace targeting **Python 3.11+**. The
+root `pyproject.toml` picks up `packages/*`, `evals` and `examples` as workspace members; the
+core and every adapter is its own package, so you install only what you need.
+
+**Full workspace (contributors, evals, running the whole pipeline):**
+
+```bash
+uv sync --all-packages      # create the venv and install every workspace member + dev tools
+```
+
+**Core only (just the library — no vendor SDKs, no network):**
+
+```bash
+# The license is not yet chosen, so nothing is on PyPI; install from a clone of this repo:
+python -m venv .venv && source .venv/bin/activate
+pip install ./packages/core           # installs pdf-extract-core
+```
+
+Each adapter package installs the same way (`pip install ./packages/llm-anthropic`, etc.), or
+pull them all in at once with `uv sync --all-packages`. The core has no vendor dependency; the
+adapter packages carry their own (`anthropic`, `google-genai`, `asyncpg`, `httpx`, …). The
+Tesseract adapter drives the `tesseract` binary directly and needs no third-party OCR SDK.
+
+> Installing from PyPI (`pip install pdf-extract-core`) is **blocked until the license is
+> chosen** — see [License](#license).
+
 ## Quickstart
 
 Runs a one-page invoice through the whole pipeline with in-memory fakes standing in for the OCR
@@ -94,10 +140,8 @@ engine and the two LLM voters + judge — **no API keys, no network**. It needs 
 package.
 
 ```bash
-# From a clone of this repo (PyPI publishing is blocked until the license is chosen):
-python -m venv .venv && source .venv/bin/activate
 pip install ./packages/core          # installs pdf-extract-core
-python quickstart.py                  # the script below
+python quickstart.py                 # the script below
 ```
 
 ```python
@@ -204,8 +248,8 @@ invoice_date     = '2026-03-14'  [accepted] grounded=found snippet='2026-03-14'
 gates: [('triage', 'clean'), ('second_voter', 'skipped'), ('voting', 'accepted'), ...]
 ```
 
-The same script ships as a console entry point and a runnable module in the
-[`examples`](examples) package (`python -m pdf_extract_examples.quickstart`).
+The same script ships as a console entry point (`pdf-extract-quickstart`) and a runnable module
+in the [`examples`](examples) package (`python -m pdf_extract_examples.quickstart`).
 
 ## Plugging in real OCR and LLM providers
 
@@ -219,28 +263,175 @@ as the shipped adapters. To run for real, install the adapter packages and swap 
 | LLM A (text) | `LlmProvider` | [`pdf-extract-llm-anthropic`](packages/llm-anthropic) | `ANTHROPIC_API_KEY`, `PDF_EXTRACT_LLM_A_PROVIDER/_MODEL` |
 | LLM B (image) | `LlmProvider` | [`pdf-extract-llm-gemini`](packages/llm-gemini) | `GEMINI_API_KEY`, `PDF_EXTRACT_LLM_B_PROVIDER/_MODEL` |
 | Judge | `LlmProvider` | [`pdf-extract-llm-anthropic`](packages/llm-anthropic) (Opus) | `PDF_EXTRACT_JUDGE_PROVIDER/_MODEL` |
-| Self-hosted LLM | `LlmProvider` | [`pdf-extract-llm-openai-compatible`](packages/llm-openai-compatible) (vLLM / Ollama) | OpenAI-compatible endpoint |
+| Self-hosted LLM | `LlmProvider` | [`pdf-extract-llm-openai-compatible`](packages/llm-openai-compatible) (vLLM / Ollama) | `PDF_EXTRACT_OPENAI_COMPAT_BASE_URL`, `PDF_EXTRACT_OPENAI_COMPAT_API_KEY` |
 | Blob store | `BlobStore` | [`pdf-extract-blobstore-local`](packages/blobstore-local), [`pdf-extract-storage-supabase`](packages/storage-supabase) | `PDF_EXTRACT_BLOB_DIR` / `SUPABASE_*` |
 | Record store | `RecordStore` | [`pdf-extract-recordstore-sql`](packages/recordstore-sql) (SQLite), [`pdf-extract-storage-supabase`](packages/storage-supabase) (Postgres + pgvector + RLS) | `PDF_EXTRACT_SQLITE_PATH` / `SUPABASE_DB_URL` |
 | Review queue | `ReviewQueue` | [`pdf-extract-reviewqueue-memory`](packages/reviewqueue-memory) | — |
+| Embeddings (retrieval) | — | [`pdf-extract-embeddings-gemini`](packages/embeddings-gemini) | `GEMINI_API_KEY`, `PDF_EXTRACT_EMBEDDING_*` |
 
 An adapter only has to satisfy the Protocol; `pdf_extract_core.testing.conformance` ships the
 same contract suite the fakes pass, so your own adapter can be held to it. `load_model_config`
 reads the provider/model **names** from the environment (never secrets). The core never calls a
 network itself — it calls your adapters. See [`.env.example`](.env.example) for the full set of
-variable names.
+variable names and [Configuration](#configuration--environment-variables) below.
 
 To get the raw votes, grounding and candidates for your own UI, call the pieces directly:
-`decide_field`, `ground`, `build_candidates`, `adjudicate` and `build_review_item` are all public.
+`decide_field`, `ground`, `build_candidates`, `adjudicate` and `build_review_item` are all public
+on `pdf_extract_core`.
+
+## Configuration & environment variables
+
+The core takes no configuration itself — it reads provider/model **names** through
+`pdf_extract_core.env.load_model_config`, and each adapter reads its own settings. **Secrets are
+never committed:** copy [`.env.example`](.env.example) to `.env.local`, fill it in locally, and
+in deployment set these in the platform secret store (see [Deployment](#deployment)). Model
+prices are **data, not code** — they live, dated and sourced, in
+[`config/prices.yaml`](config/prices.yaml) and are read by `pdf_extract_core.pricing`.
+
+The complete set of variables, grouped as in `.env.example`:
+
+### LLM provider secrets (consumed by the vendor adapter packages)
+
+| Variable | Secret | Purpose |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | ✅ | Anthropic API key for the Claude adapter (text voter + judge) |
+| `GEMINI_API_KEY` | ✅ | Google Gemini API key for the Gemini adapter (image voter + embeddings) |
+
+### LLM role configuration (read by `load_model_config`)
+
+| Variable | Example | Purpose |
+| --- | --- | --- |
+| `PDF_EXTRACT_LLM_A_PROVIDER` | `anthropic` | Voter A (text) provider |
+| `PDF_EXTRACT_LLM_A_MODEL` | `claude-sonnet-5-5` | Voter A model name |
+| `PDF_EXTRACT_LLM_B_PROVIDER` | `google` | Voter B (image) provider |
+| `PDF_EXTRACT_LLM_B_MODEL` | a current Gemini model | Voter B model name |
+| `PDF_EXTRACT_JUDGE_PROVIDER` | `anthropic` | Judge provider |
+| `PDF_EXTRACT_JUDGE_MODEL` | `claude-opus-5-5` | Judge model name |
+
+### Adapter configuration (OCR / local storage)
+
+| Variable | Purpose |
+| --- | --- |
+| `TESSERACT_CMD` | Path to the `tesseract` binary for the OCR adapter |
+| `PDF_EXTRACT_BLOB_DIR` | Local directory root for the filesystem `BlobStore` |
+| `PDF_EXTRACT_SQLITE_PATH` | Path to the SQLite database file for the `RecordStore` |
+
+### Supabase storage & retrieval (`packages/storage-supabase`)
+
+| Variable | Secret | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | | Supabase project base URL (Storage REST API) |
+| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Supabase service-role key (Storage auth header) |
+| `SUPABASE_DB_URL` | ✅ | Postgres connection URL (asyncpg) for the `RecordStore` |
+| `PDF_EXTRACT_STORAGE_BUCKET` | | Supabase Storage bucket for originals, page images, OCR JSON |
+
+### Embeddings (`packages/embeddings-gemini`; reuses `GEMINI_API_KEY`)
+
+| Variable | Purpose |
+| --- | --- |
+| `PDF_EXTRACT_EMBEDDING_PROVIDER` | Embedding provider, e.g. `gemini` |
+| `PDF_EXTRACT_EMBEDDING_MODEL` | Embedding model name |
+| `PDF_EXTRACT_EMBEDDING_DIM` | Vector dimension (must match the `chunks.embedding` column, `768`) |
+
+### Deployment (Vercel)
+
+| Variable | Secret | Purpose |
+| --- | --- | --- |
+| `VERCEL_TOKEN` | ✅ | Vercel API token for deploy-time CI / `stage.sh` (never added to the running function's env) |
+
+### Self-hosted / hybrid models (`packages/llm-openai-compatible`)
+
+| Variable | Secret | Purpose |
+| --- | --- | --- |
+| `PDF_EXTRACT_OPENAI_COMPAT_BASE_URL` | | OpenAI-compatible endpoint root up to `/v1`, e.g. `http://localhost:8000/v1` (vLLM / Ollama) |
+| `PDF_EXTRACT_OPENAI_COMPAT_API_KEY` | ✅ (optional) | Bearer token for the endpoint; local servers often need none |
+
+### Gmail intake (`packages/ingest-gmail`)
+
+| Variable | Purpose |
+| --- | --- |
+| `PDF_EXTRACT_GMAIL_INTAKE_ADDRESS` | Dedicated intake mailbox, e.g. `invoices@…` |
+| `PDF_EXTRACT_GMAIL_PUBSUB_TOPIC` | Pub/Sub topic for Gmail push notifications |
+| `PDF_EXTRACT_GMAIL_PUBSUB_SUBSCRIPTION` | Pub/Sub subscription for Gmail push notifications |
+| `PDF_EXTRACT_GMAIL_DELEGATION_SA` | Service account for domain-wide delegation |
+
+The HTTP service also honours `PDF_EXTRACT_SERVICE_HOST` / `PDF_EXTRACT_SERVICE_PORT` to override
+its bind address (see [HTTP service & orchestration](#http-service--orchestration)).
 
 ## Examples
 
 Runnable, deterministic, no keys — see [`examples/`](examples):
 
+- **Quickstart** (`pdf_extract_examples.quickstart`) — the quickstart above, verbatim and runnable.
 - **Invoice** (`pdf_extract_examples.invoice`) — the `InvoiceParser` as the abstaining third voter.
 - **Contract** (`pdf_extract_examples.contract`) — no parser; a disagreement escalates to the judge.
 - **Gmail → pipeline** (`pdf_extract_examples.gmail_pipeline`) — the `handoff_pdf` intake boundary
   feeding a prepared page into `pipeline.run`.
+
+```bash
+uv run python -m pdf_extract_examples.quickstart
+uv run python -m pdf_extract_examples.invoice
+uv run python -m pdf_extract_examples.contract
+uv run python -m pdf_extract_examples.gmail_pipeline
+```
+
+## Testing
+
+Tests are deterministic and need no API keys or network — everything runs against the shipped
+in-memory fakes. From the repo root:
+
+```bash
+uv run pytest                          # the whole workspace
+uv run pytest packages/core            # one package
+uv run pytest packages/service-api     # the HTTP service (FastAPI TestClient)
+```
+
+`pytest` collects `packages/`, `examples/tests/`, `evals/tests/` and `scripts/tests/`
+(see `[tool.pytest.ini_options]` in [`pyproject.toml`](pyproject.toml)). Adapter authors can
+hold their own implementations to the same bar: `pdf_extract_core.testing.conformance` ships the
+contract suites that the fakes and shipped adapters pass. The TypeScript Mastra integration has
+its own suite (`npm test` under [`integrations/mastra`](integrations/mastra), including a real
+end-to-end against the Python service).
+
+Lint, format and strict type checks:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy packages scripts examples
+```
+
+The repository also enforces a **2:1 production-to-test ratio** on each diff; see
+[Development](#development).
+
+## Evaluation & calibration
+
+The [`evals/`](evals) package (Phase 6) measures how well the whole pipeline extracts against
+ground truth, what it costs, and where triage should draw its clean/messy line — on a small
+committed fixture set, with **no API keys** and no live network calls. From the repo root:
+
+```bash
+uv run python evals/run.py        --out evals/output   # accuracy, escalation, cost vs. baseline
+uv run python evals/calibrate.py  --out evals/output   # triage threshold sweep
+```
+
+- **`run.py`** replays the committed eval set through the real pipeline and writes
+  `run_report.md`: field-level accuracy (overall, per field, per document type), the escalation
+  rate (judge or human), the human-review rate, cost per document (priced from
+  `config/prices.yaml`), and a comparison against a single-model baseline. It also writes
+  `audit_sample.md`, a reproducible random sample of pages that passed every gate and fields the
+  judge resolved, for hand-checking the silent decisions no accuracy number would catch. Flags:
+  `--dataset`, `--seed` (audit sample) and `--providers` (`fake` by default, `real` with keys).
+- **`calibrate.py`** scores the labeled page set with deterministic triage and sweeps candidate
+  thresholds into `calibration_report.md`, with the false-clean and false-messy rate at each
+  threshold and a recommended, messy-biased cut. Flags: `--pages`, `--out`.
+
+Committed fixtures live in `evals/datasets/` (`eval_set.json` carries schemas, labeled
+documents and the **recorded voter responses** so a run is deterministic without keys;
+`labeled_pages.json` holds pages marked `clean`/`messy`). Output goes to a git-ignored directory
+(default `evals/output/`) and is never committed. Once API keys exist, `--providers real` wires
+the live adapters (`pdf-extract-evals[real]`). Code under `evals/` counts as production for the
+2:1 ratio check. See [`evals/README.md`](evals/README.md) for details.
 
 ## Benchmarks
 
@@ -249,6 +440,70 @@ baseline** are produced by the Phase 6 eval harness. See [`docs/BENCHMARKS.md`](
 for the command and the results table. Numbers on a public document set require real API keys;
 the committed results are an **illustrative fake-provider run** and are clearly marked as such —
 real public-set numbers are pending keys.
+
+## HTTP service & orchestration
+
+[`packages/service-api`](packages/service-api) is a small async HTTP service (FastAPI) that runs
+`pdf_extract_core.pipeline.run` and turns the blocking human-review step into an HTTP-visible
+**suspend/resume** seam. It holds **no business logic** — triage, voting, grounding, the judge
+and review routing all stay in the core; this layer only wires adapters, starts the run on a
+background task, and exposes the review seam.
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /healthz` | Liveness |
+| `POST /v1/runs` | Start a run; returns its settled `RunState` |
+| `GET /v1/runs/{run_id}` | Current `RunState` |
+| `POST /v1/runs/{run_id}/reviews` | Resolve a pending review; returns the new `RunState` |
+| `POST /v1/validate` | Run the core validation rules over a set of settled values |
+
+`RunState.status` is one of `running`, `awaiting_review`, `completed`, `failed`. The service is
+**keyless by default** (in-memory fakes + the real in-memory review queue); real adapters wire in
+from the environment behind the same `PipelineDeps` seam. Run it locally:
+
+```bash
+uv run pdf-extract-service      # serves on 127.0.0.1:8099 (PDF_EXTRACT_SERVICE_HOST/_PORT override)
+```
+
+[`integrations/mastra`](integrations/mastra) is the TypeScript **Mastra workflow** that
+orchestrates the pipeline by calling this service over HTTP (never reimplementing extraction
+logic), using Mastra's suspend/resume for the review step:
+
+```
+intake → domain + auth check → start pipeline → review (suspend/resume) → validate → finalize
+```
+
+It needs Node ≥ 22.13 and a running service; see [`integrations/mastra/README.md`](integrations/mastra/README.md).
+
+## Deployment
+
+[`deploy/`](deploy) holds infrastructure configuration for **Supabase** (Postgres + pgvector +
+Storage + Auth with RLS) and **Vercel** (the core HTTP service) — the lightweight hosting that
+replaces the original Google Cloud design. **Secrets never live in the repository**; the running
+service uses the platform's managed identity and encrypted env vars.
+
+- [`deploy/vercel/`](deploy/vercel) — the core HTTP service deployment config (`vercel.json`,
+  `.vercelignore`, env manifest). The service's Vercel Python Function entry is
+  `packages/service-api/api/index.py` (a module-level ASGI `app`); its dependencies are declared
+  in `packages/service-api/requirements.txt`.
+- [`deploy/supabase/`](deploy/supabase) — `config.toml` and the auth/roles/RLS migration
+  (`0003_auth_roles_rls.sql`: JWT → client/role binding, the four app roles, the `access_audit`
+  log). Base schema migrations stay in `packages/storage-supabase`;
+  [`deploy/supabase/migrations/README.md`](deploy/supabase/migrations/README.md) gives the full
+  apply order.
+- [`deploy/scripts/stage.sh`](deploy/scripts/stage.sh) — one-command staging deploy (dry-run by
+  default; refuses to deploy without `--deploy` and credentials).
+- [`deploy/SECURITY.md`](deploy/SECURITY.md) — the security checklist (**start here**): deployment
+  modes, SSO+MFA, client-id-in-token → RLS, roles, least-privilege identities, secrets + rotation,
+  data-access audit logs.
+- [`deploy/RUNBOOK.md`](deploy/RUNBOOK.md) — step-by-step staging deploy, rollback, rotation, and
+  the bring-your-own-account path.
+
+**Deployment modes** (detail in `deploy/SECURITY.md`): default (commercial models, local
+OCR/parser/grounding) · self-hosted (open-weight models via `packages/llm-openai-compatible`) ·
+hybrid (local voters, commercial judge on cropped regions only) · bring-your-own-account
+(client's own Supabase + Vercel). Config validates offline; a live staging deploy is waiting on
+Supabase + Vercel credentials.
 
 ## Repository layout
 
@@ -263,9 +518,11 @@ real public-set numbers are pending keys.
 | [`packages/ingest-gmail/`](packages/ingest-gmail) | Gmail intake: push, SPF/DKIM/DMARC, dedup, isolated attachment parsing |
 | [`packages/service-api/`](packages/service-api) | HTTP service exposing the pipeline with a review suspend/resume seam |
 | [`integrations/mastra/`](integrations/mastra) | TypeScript Mastra workflow orchestrating the pipeline |
-| [`examples/`](examples) | Runnable examples (invoice, contract, Gmail) |
+| [`config/`](config) | Dated model price book (`prices.yaml`) |
+| [`examples/`](examples) | Runnable examples (quickstart, invoice, contract, Gmail) |
 | [`evals/`](evals) | Labeled sample sets, calibration and the benchmark harness |
 | [`deploy/`](deploy) | Supabase + Vercel deployment config |
+| [`docs/`](docs) | Benchmarks and benchmark results |
 | [`scripts/`](scripts) | Repo tooling, including the test-ratio checker |
 
 ## Development
@@ -281,7 +538,11 @@ uv run pytest                          # tests
 uv run python scripts/test_ratio.py --repo . --base main   # 2:1 prod:test ratio
 ```
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full contributor guide and the 2:1 rule, and
+The **2:1 rule**: added production lines in a diff must stay within 2× the added test lines.
+`scripts/test_ratio.py` enforces it (also wired as a Claude Code Stop hook and in CI); docs,
+config, lockfiles, migrations and generated/IaC files are exempt, `scripts/**` and `evals/**`
+count as production, and a pure refactor is exempted with `--refactor`. See
+[`CONTRIBUTING.md`](CONTRIBUTING.md) for the full contributor guide and the 2:1 rule, and
 [`CHANGELOG.md`](CHANGELOG.md) for release notes. Secrets never live in the repository.
 
 ## License
